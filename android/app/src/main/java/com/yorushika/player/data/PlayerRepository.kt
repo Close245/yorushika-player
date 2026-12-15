@@ -4,12 +4,16 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import com.yorushika.player.core.AppLanguage
+import com.yorushika.player.core.CatalogViewMode
 import com.yorushika.player.core.GalleryItem
 import com.yorushika.player.core.LyricBookmark
 import com.yorushika.player.core.LyricsData
 import com.yorushika.player.core.LyricsParser
 import com.yorushika.player.core.MediaTrack
+import com.yorushika.player.core.MvItem
 import com.yorushika.player.core.PlaybackMode
+import com.yorushika.player.core.PlaybackScene
 import com.yorushika.player.core.Playlist
 import com.yorushika.player.core.StoryData
 import com.yorushika.player.core.ThemePreset
@@ -43,6 +47,17 @@ interface PlayerRepository {
     fun saveLyricFontScale(value: String)
     fun loadLastPlayback(): Pair<String?, Long>
     fun saveLastPlayback(trackId: String?, positionMs: Long)
+    fun loadMvItems(): List<MvItem>
+    fun upsertMvItem(item: MvItem)
+    fun deleteMvItem(mvId: String)
+    fun loadAppLanguage(): AppLanguage
+    fun saveAppLanguage(language: AppLanguage)
+    fun loadThemeEffectsEnabled(): Boolean
+    fun saveThemeEffectsEnabled(enabled: Boolean)
+    fun loadPlaybackScene(): PlaybackScene
+    fun savePlaybackScene(scene: PlaybackScene)
+    fun loadCatalogViewMode(): CatalogViewMode
+    fun saveCatalogViewMode(mode: CatalogViewMode)
 }
 
 class InMemoryPlayerRepository(
@@ -58,7 +73,12 @@ class InMemoryPlayerRepository(
     private val bookmarks = initialBookmarks.associateBy { it.id }.toMutableMap()
     private val unlockedChapters = mutableSetOf<String>()
     private val gallery = initialGallery.associateBy { it.id }.toMutableMap()
+    private val mvs = mutableMapOf<String, MvItem>()
     private var theme = ThemePreset.RAIN_CAPPUCCINO
+    private var appLanguage = AppLanguage.ZH_CN
+    private var themeEffectsEnabled = true
+    private var playbackScene = PlaybackScene.RAIN
+    private var catalogViewMode = CatalogViewMode.LIST
     private var mode = PlaybackMode.REPEAT_ALL
     private var rememberProgress = true
     private var portraitDefaultPage = "自动"
@@ -101,10 +121,21 @@ class InMemoryPlayerRepository(
         lastTrackId = trackId
         lastPositionMs = positionMs
     }
+    override fun loadMvItems(): List<MvItem> = mvs.values.sortedByDescending { it.addedAtMs }
+    override fun upsertMvItem(item: MvItem) { mvs[item.id] = item }
+    override fun deleteMvItem(mvId: String) { mvs.remove(mvId) }
+    override fun loadAppLanguage(): AppLanguage = appLanguage
+    override fun saveAppLanguage(language: AppLanguage) { appLanguage = language }
+    override fun loadThemeEffectsEnabled(): Boolean = themeEffectsEnabled
+    override fun saveThemeEffectsEnabled(enabled: Boolean) { themeEffectsEnabled = enabled }
+    override fun loadPlaybackScene(): PlaybackScene = playbackScene
+    override fun savePlaybackScene(scene: PlaybackScene) { playbackScene = scene }
+    override fun loadCatalogViewMode(): CatalogViewMode = catalogViewMode
+    override fun saveCatalogViewMode(mode: CatalogViewMode) { catalogViewMode = mode }
 }
 
 class SqlitePlayerRepository(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "yorushika_android.db", null, 2),
+    SQLiteOpenHelper(context.applicationContext, "yorushika_android.db", null, 3),
     PlayerRepository {
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -191,6 +222,21 @@ class SqlitePlayerRepository(context: Context) :
             )
             """.trimIndent(),
         )
+        createV3Tables(db)
+    }
+
+    private fun createV3Tables(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS mv_items (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                uri TEXT NOT NULL,
+                linked_track_id TEXT,
+                added_at_ms INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -198,6 +244,9 @@ class SqlitePlayerRepository(context: Context) :
             runCatching { db.execSQL("ALTER TABLE lyrics ADD COLUMN raw_translation TEXT NOT NULL DEFAULT ''") }
             runCatching { db.execSQL("ALTER TABLE lyrics ADD COLUMN raw_romaji TEXT NOT NULL DEFAULT ''") }
             createV2Tables(db)
+        }
+        if (oldVersion < 3) {
+            createV3Tables(db)
         }
     }
 
@@ -445,4 +494,56 @@ class SqlitePlayerRepository(context: Context) :
         setPref("last_track_id", trackId.orEmpty())
         setPref("last_position_ms", positionMs.coerceAtLeast(0L).toString())
     }
+
+    override fun loadMvItems(): List<MvItem> {
+        val list = mutableListOf<MvItem>()
+        readableDatabase.rawQuery("SELECT * FROM mv_items ORDER BY added_at_ms DESC", null).use { c ->
+            while (c.moveToNext()) {
+                list += MvItem(
+                    id = c.getString(0),
+                    title = c.getString(1),
+                    uri = c.getString(2),
+                    linkedTrackId = c.getString(3),
+                    addedAtMs = c.getLong(4),
+                )
+            }
+        }
+        return list
+    }
+
+    override fun upsertMvItem(item: MvItem) {
+        val values = ContentValues().apply {
+            put("id", item.id)
+            put("title", item.title)
+            put("uri", item.uri)
+            put("linked_track_id", item.linkedTrackId)
+            put("added_at_ms", item.addedAtMs)
+        }
+        writableDatabase.insertWithOnConflict("mv_items", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    override fun deleteMvItem(mvId: String) {
+        writableDatabase.delete("mv_items", "id = ?", arrayOf(mvId))
+    }
+
+    override fun loadAppLanguage(): AppLanguage =
+        getPref("app_language")?.let { runCatching { AppLanguage.valueOf(it) }.getOrNull() } ?: AppLanguage.ZH_CN
+
+    override fun saveAppLanguage(language: AppLanguage) = setPref("app_language", language.name)
+
+    override fun loadThemeEffectsEnabled(): Boolean =
+        getPref("theme_effects_enabled")?.toBooleanStrictOrNull() ?: true
+
+    override fun saveThemeEffectsEnabled(enabled: Boolean) =
+        setPref("theme_effects_enabled", enabled.toString())
+
+    override fun loadPlaybackScene(): PlaybackScene =
+        getPref("playback_scene")?.let { runCatching { PlaybackScene.valueOf(it) }.getOrNull() } ?: PlaybackScene.RAIN
+
+    override fun savePlaybackScene(scene: PlaybackScene) = setPref("playback_scene", scene.name)
+
+    override fun loadCatalogViewMode(): CatalogViewMode =
+        getPref("catalog_view_mode")?.let { runCatching { CatalogViewMode.valueOf(it) }.getOrNull() } ?: CatalogViewMode.LIST
+
+    override fun saveCatalogViewMode(mode: CatalogViewMode) = setPref("catalog_view_mode", mode.name)
 }

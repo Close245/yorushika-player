@@ -1,15 +1,19 @@
 package com.yorushika.player.playback
 
+import com.yorushika.player.core.AppLanguage
 import com.yorushika.player.core.AppTab
 import com.yorushika.player.core.CatalogData
+import com.yorushika.player.core.CatalogViewMode
 import com.yorushika.player.core.GalleryItem
 import com.yorushika.player.core.LyricBookmark
 import com.yorushika.player.core.LyricTrackType
 import com.yorushika.player.core.LyricsData
 import com.yorushika.player.core.LyricsParser
 import com.yorushika.player.core.MediaTrack
+import com.yorushika.player.core.MvItem
 import com.yorushika.player.core.OnlineLyricCandidate
 import com.yorushika.player.core.PlaybackMode
+import com.yorushika.player.core.PlaybackScene
 import com.yorushika.player.core.PlayerUiState
 import com.yorushika.player.core.Playlist
 import com.yorushika.player.core.ReleaseCategory
@@ -63,6 +67,11 @@ class PlayerController(
             durationMs = restoredTrack?.durationMs?.takeIf { it > 0L } ?: 0L,
             currentLyrics = restoredTrack?.let { repository.loadLyrics(it.id) },
             themePreset = repository.loadThemePreset(),
+            appLanguage = repository.loadAppLanguage(),
+            themeEffectsEnabled = repository.loadThemeEffectsEnabled(),
+            playbackScene = repository.loadPlaybackScene(),
+            catalogViewMode = repository.loadCatalogViewMode(),
+            mvItems = repository.loadMvItems(),
             playbackMode = repository.loadPlaybackMode(),
             rememberProgress = rememberProgress,
             portraitDefaultPage = repository.loadPortraitDefaultPage(),
@@ -473,4 +482,88 @@ class PlayerController(
         repository.saveLyrics(updated)
         _state.update { it.copy(currentLyrics = updated) }
     }
+
+    fun setAppLanguage(language: AppLanguage) {
+        repository.saveAppLanguage(language)
+        _state.update { it.copy(appLanguage = language, statusMessage = "语言：${language.label}") }
+    }
+
+    fun toggleThemeEffects(enabled: Boolean) {
+        repository.saveThemeEffectsEnabled(enabled)
+        _state.update { it.copy(themeEffectsEnabled = enabled) }
+    }
+
+    fun setPlaybackScene(scene: PlaybackScene) {
+        repository.savePlaybackScene(scene)
+        _state.update { it.copy(playbackScene = scene, statusMessage = "播放场景：${scene.label}") }
+    }
+
+    fun cyclePlaybackScene() {
+        setPlaybackScene(_state.value.playbackScene.next())
+    }
+
+    fun setCatalogViewMode(mode: CatalogViewMode) {
+        repository.saveCatalogViewMode(mode)
+        _state.update { it.copy(catalogViewMode = mode) }
+    }
+
+    fun importMvVideos(entries: List<Pair<String, String>>) {
+        if (entries.isEmpty()) return
+        val tracks = _state.value.tracks
+        for ((rawName, uri) in entries) {
+            val cleanTitle = rawName.substringBeforeLast('.').trim().ifEmpty { "未命名 MV" }
+            val autoLinked = tracks.firstOrNull { t ->
+                val normMv = cleanTitle.lowercase()
+                val normTrack = t.title.lowercase()
+                normMv.contains(normTrack) || normTrack.contains(normMv)
+            }?.id
+            val item = MvItem(
+                id = UUID.randomUUID().toString(),
+                title = cleanTitle,
+                uri = uri,
+                linkedTrackId = autoLinked,
+            )
+            repository.upsertMvItem(item)
+        }
+        val refreshed = repository.loadMvItems()
+        _state.update {
+            it.copy(
+                mvItems = refreshed,
+                activeMvId = it.activeMvId ?: refreshed.firstOrNull()?.id,
+                statusMessage = "已导入 ${entries.size} 个本地 MV",
+            )
+        }
+    }
+
+    fun deleteMvItem(mvId: String) {
+        repository.deleteMvItem(mvId)
+        val refreshed = repository.loadMvItems()
+        _state.update { current ->
+            current.copy(
+                mvItems = refreshed,
+                activeMvId = if (current.activeMvId == mvId) refreshed.firstOrNull()?.id else current.activeMvId,
+                statusMessage = "已删除 MV",
+            )
+        }
+    }
+
+    fun linkMvToTrack(mvId: String, trackId: String?) {
+        val target = _state.value.mvItems.firstOrNull { it.id == mvId } ?: return
+        val updated = target.copy(linkedTrackId = trackId)
+        repository.upsertMvItem(updated)
+        val refreshed = repository.loadMvItems()
+        val trackName = trackId?.let { id -> _state.value.tracks.firstOrNull { it.id == id }?.title }
+        _state.update {
+            it.copy(
+                mvItems = refreshed,
+                statusMessage = if (trackName != null) "已关联音频《$trackName》" else "已取消曲目关联",
+            )
+        }
+    }
+
+    fun selectActiveMv(mvId: String?) {
+        _state.update { it.copy(activeMvId = mvId) }
+    }
+
+    fun loadLyricsForTrack(trackId: String): LyricsData? = repository.loadLyrics(trackId)
 }

@@ -67,6 +67,17 @@ class MainActivity : ComponentActivity() {
         playerController.importGalleryImage(resolveDisplayName(uri), uri.toString())
     }
 
+    private val mvPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@registerForActivityResult
+        val imported = uris.map { uri ->
+            runCatching {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            resolveDisplayName(uri) to uri.toString()
+        }
+        playerController.importMvVideos(imported)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -143,6 +154,7 @@ class MainActivity : ComponentActivity() {
                 onRequestImportAudio = { audioPicker.launch(arrayOf("audio/*")) },
                 onRequestImportLyrics = { lyricsPicker.launch(arrayOf("text/*", "application/octet-stream")) },
                 onRequestImportGalleryImage = { galleryPicker.launch(arrayOf("image/*")) },
+                onRequestImportMv = { mvPicker.launch(arrayOf("video/*")) },
                 onExportLyricCard = { lines ->
                     val current = playerController.state.value.currentTrack ?: return@YorushikaApp
                     val release = current.releaseId?.let { id -> CatalogData.releases.firstOrNull { it.id == id } }

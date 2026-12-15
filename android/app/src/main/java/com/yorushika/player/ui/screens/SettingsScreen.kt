@@ -34,6 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.yorushika.player.core.AppLanguage
+import com.yorushika.player.core.LocalAppStrings
 import com.yorushika.player.core.PlayerUiState
 import com.yorushika.player.core.ThemePreset
 
@@ -47,19 +49,24 @@ fun SettingsScreen(
     onCycleLyricFontScale: () -> Unit,
     onRefreshMetadata: () -> Unit,
     onSelectTheme: (ThemePreset) -> Unit,
+    onToggleThemeEffects: (Boolean) -> Unit = {},
+    onCyclePlaybackScene: () -> Unit = {},
+    onSelectLanguage: (AppLanguage) -> Unit = {},
 ) {
+    val strings = LocalAppStrings.current
     var themeExpanded by remember { mutableStateOf(false) }
+    var languageExpanded by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .testTag("screen_settings"),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 84.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         item {
             Text(
-                text = "设置",
+                text = strings.settingsTitle,
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
@@ -67,7 +74,7 @@ fun SettingsScreen(
         }
 
         item {
-            SettingsGroup(title = "播放") {
+            SettingsGroup(title = strings.groupPlayback) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -148,7 +155,7 @@ fun SettingsScreen(
         }
 
         item {
-            SettingsGroup(title = "外观") {
+            SettingsGroup(title = strings.groupAppearance) {
                 SettingsNavRow(
                     title = "主题",
                     subtitle = state.themePreset.label,
@@ -183,6 +190,85 @@ fun SettingsScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = "已选中",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+                }
+                SettingsDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = strings.themeEffects,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = strings.themeEffectsSubtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Switch(
+                        checked = state.themeEffectsEnabled,
+                        onCheckedChange = onToggleThemeEffects,
+                        modifier = Modifier.testTag("settings_theme_effects"),
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = MaterialTheme.colorScheme.primary,
+                            uncheckedThumbColor = Color.White,
+                            uncheckedTrackColor = MaterialTheme.colorScheme.outline,
+                            uncheckedBorderColor = Color.Transparent,
+                        ),
+                    )
+                }
+                SettingsDivider()
+                SettingsNavRow(
+                    title = strings.playbackScene,
+                    subtitle = state.playbackScene.label,
+                    tag = "settings_playback_scene",
+                    onClick = onCyclePlaybackScene,
+                )
+                SettingsDivider()
+                SettingsNavRow(
+                    title = strings.languageTitle,
+                    subtitle = state.appLanguage.label,
+                    tag = "settings_language_entry",
+                    onClick = { languageExpanded = !languageExpanded },
+                )
+                if (languageExpanded) {
+                    AppLanguage.entries.forEach { lang ->
+                        SettingsDivider()
+                        val selected = state.appLanguage == lang
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onSelectLanguage(lang)
+                                    languageExpanded = false
+                                }
+                                .padding(horizontal = 22.dp, vertical = 13.dp)
+                                .testTag("language_option_${lang.name}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = lang.label,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+                            )
                             if (selected) {
                                 Icon(
                                     imageVector = Icons.Rounded.Check,

@@ -43,7 +43,39 @@ enum class SecondaryDestination {
     STORY,
     GALLERY,
     BOOKMARKS,
+    MV,
 }
+
+enum class AppLanguage(val label: String) {
+    ZH_CN("简体中文"),
+    ZH_TW("繁體中文"),
+    JA("日本語"),
+    EN("English"),
+}
+
+enum class PlaybackScene(val label: String) {
+    MINIMAL("极简封面"),
+    RAIN("雨窗咖啡"),
+    SAKURA("春日樱花"),
+    MOONLIGHT("月光星尘"),
+    SPECTRUM("律动频谱"),
+    ;
+
+    fun next(): PlaybackScene = entries[(ordinal + 1) % entries.size]
+}
+
+enum class CatalogViewMode(val label: String) {
+    LIST("列表"),
+    BOOKSHELF("书架"),
+}
+
+data class MvItem(
+    val id: String,
+    val title: String,
+    val uri: String,
+    val linkedTrackId: String? = null,
+    val addedAtMs: Long = System.currentTimeMillis(),
+)
 
 data class MediaTrack(
     val id: String,
@@ -151,6 +183,12 @@ data class PlayerUiState(
     val durationMs: Long = 0L,
     val playbackMode: PlaybackMode = PlaybackMode.REPEAT_ALL,
     val themePreset: ThemePreset = ThemePreset.RAIN_CAPPUCCINO,
+    val appLanguage: AppLanguage = AppLanguage.ZH_CN,
+    val themeEffectsEnabled: Boolean = true,
+    val playbackScene: PlaybackScene = PlaybackScene.RAIN,
+    val catalogViewMode: CatalogViewMode = CatalogViewMode.LIST,
+    val mvItems: List<MvItem> = emptyList(),
+    val activeMvId: String? = null,
     val rememberProgress: Boolean = true,
     val sleepTimerMinutes: Int = 0,
     val portraitDefaultPage: String = "自动",

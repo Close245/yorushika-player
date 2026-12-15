@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yorushika.player.R
 import com.yorushika.player.core.CatalogData
+import com.yorushika.player.core.LocalAppStrings
 import com.yorushika.player.core.LyricBookmark
 import com.yorushika.player.core.PlayerUiState
 import com.yorushika.player.core.SecondaryDestination
@@ -58,6 +59,7 @@ fun HomeScreen(
     onOpenSecondary: (SecondaryDestination) -> Unit = {},
     onPlayBookmark: (LyricBookmark) -> Unit = {},
 ) {
+    val strings = LocalAppStrings.current
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -160,10 +162,10 @@ fun HomeScreen(
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surface,
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text("故事时间线", style = MaterialTheme.typography.titleMedium)
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(strings.storyTimeline, style = MaterialTheme.typography.titleSmall, maxLines = 1)
                         Text(
-                            "已解锁 ${state.unlockedChapterIds.size} 篇",
+                            "${state.unlockedChapterIds.size} 篇",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                         )
@@ -178,10 +180,28 @@ fun HomeScreen(
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surface,
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text("夜鹿画廊", style = MaterialTheme.typography.titleMedium)
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(strings.galleryTitle, style = MaterialTheme.typography.titleSmall, maxLines = 1)
                         Text(
-                            "${state.galleryItems.size} 张图集",
+                            "${state.galleryItems.size} 张",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onOpenSecondary(SecondaryDestination.MV) }
+                        .testTag("home_open_mv"),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(strings.mvLibrary, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                        Text(
+                            "${state.mvItems.size} 部",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                         )

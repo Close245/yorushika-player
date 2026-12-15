@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,13 +21,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Share
 import com.yorushika.player.core.OnlineLyricCandidate
+import com.yorushika.player.ui.components.PlaybackSceneBackdrop
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Pause
@@ -83,8 +87,11 @@ fun NowPlayingScreen(
     onSearchOnlineLyrics: () -> Unit = {},
     onApplyOnlineLyric: (OnlineLyricCandidate) -> Unit = {},
     onExportLyricCard: (List<String>) -> Unit = {},
+    onCyclePlaybackScene: () -> Unit = {},
+    onOpenLinkedMv: (String) -> Unit = {},
 ) {
     val track = state.currentTrack
+    val linkedMv = track?.let { t -> state.mvItems.firstOrNull { it.linkedTrackId == t.id } }
     val release = track?.releaseId?.let { id -> CatalogData.releases.firstOrNull { it.id == id } }
     val lyrics = state.currentLyrics
     val activeLineIndex = lyrics?.let {
@@ -118,68 +125,97 @@ fun NowPlayingScreen(
             .testTag("screen_now_playing"),
         color = MaterialTheme.colorScheme.background,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 22.dp, vertical = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                IconButton(
-                    onClick = {
-                        if (fullScreenLyrics) fullScreenLyrics = false else onCollapse()
-                    },
-                    modifier = Modifier.testTag("now_playing_collapse"),
-                ) {
-                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "收起播放页")
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (fullScreenLyrics) (track?.title ?: "歌词") else (release?.title ?: "正在播放"),
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (fullScreenLyrics && track != null) {
-                        Text(
-                            text = track.artist,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
-                    }
-                }
-                Row {
-                    IconButton(
-                        onClick = { fullScreenLyrics = !fullScreenLyrics },
-                        modifier = Modifier.testTag("now_playing_toggle_lyrics_view"),
-                    ) {
-                        Icon(
-                            imageVector = if (fullScreenLyrics) Icons.Rounded.Album else Icons.Rounded.Lyrics,
-                            contentDescription = if (fullScreenLyrics) "返回封面" else "展开全屏歌词",
-                            tint = if (fullScreenLyrics) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
-                        )
-                    }
-                    IconButton(
-                        onClick = onSearchOnlineLyrics,
-                        enabled = track != null && !state.onlineLyricLoading,
-                        modifier = Modifier.testTag("now_playing_search_online_lyrics"),
-                    ) {
-                        Icon(Icons.Rounded.CloudDownload, contentDescription = "搜索在线歌词")
-                    }
-                    IconButton(
-                        onClick = onImportLyrics,
-                        enabled = track != null,
-                        modifier = Modifier.testTag("now_playing_import_lyrics"),
-                    ) {
-                        Icon(Icons.Rounded.FileOpen, contentDescription = "导入 LRC 歌词")
-                    }
-                }
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (state.themeEffectsEnabled) {
+                PlaybackSceneBackdrop(
+                    scene = state.playbackScene,
+                    isPlaying = state.isPlaying,
+                )
             }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 22.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    IconButton(
+                        onClick = {
+                            if (fullScreenLyrics) fullScreenLyrics = false else onCollapse()
+                        },
+                        modifier = Modifier.testTag("now_playing_collapse"),
+                    ) {
+                        Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "收起播放页")
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (fullScreenLyrics) (track?.title ?: "歌词") else (release?.title ?: "正在播放"),
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (fullScreenLyrics && track != null) {
+                            Text(
+                                text = track.artist,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    Row {
+                        if (linkedMv != null) {
+                            IconButton(
+                                onClick = { onOpenLinkedMv(linkedMv.id) },
+                                modifier = Modifier.testTag("now_playing_open_mv"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Movie,
+                                    contentDescription = "播放关联 MV",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = onCyclePlaybackScene,
+                            modifier = Modifier.testTag("now_playing_cycle_scene"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = "切换播放场景 (${state.playbackScene.label})",
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        IconButton(
+                            onClick = { fullScreenLyrics = !fullScreenLyrics },
+                            modifier = Modifier.testTag("now_playing_toggle_lyrics_view"),
+                        ) {
+                            Icon(
+                                imageVector = if (fullScreenLyrics) Icons.Rounded.Album else Icons.Rounded.Lyrics,
+                                contentDescription = if (fullScreenLyrics) "返回封面" else "展开全屏歌词",
+                                tint = if (fullScreenLyrics) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
+                            )
+                        }
+                        IconButton(
+                            onClick = onSearchOnlineLyrics,
+                            enabled = track != null && !state.onlineLyricLoading,
+                            modifier = Modifier.testTag("now_playing_search_online_lyrics"),
+                        ) {
+                            Icon(Icons.Rounded.CloudDownload, contentDescription = "搜索在线歌词")
+                        }
+                        IconButton(
+                            onClick = onImportLyrics,
+                            enabled = track != null,
+                            modifier = Modifier.testTag("now_playing_import_lyrics"),
+                        ) {
+                            Icon(Icons.Rounded.FileOpen, contentDescription = "导入 LRC 歌词")
+                        }
+                    }
+                }
 
             if (state.onlineLyricResults.isNotEmpty()) {
                 Surface(
@@ -525,6 +561,7 @@ fun NowPlayingScreen(
                     Icon(Icons.Rounded.SkipNext, contentDescription = "下一首", modifier = Modifier.size(32.dp))
                 }
                 Spacer(Modifier.width(48.dp))
+            }
             }
         }
     }
