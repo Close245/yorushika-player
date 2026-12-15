@@ -165,9 +165,7 @@ fun HomeScreen(
                                 painter = painterResource(coverDrawableForKey(release.coverKey)),
                                 contentDescription = release.title,
                                 contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(128.dp)
-                                    .clip(RoundedCornerShape(12.dp)),
+                                modifier = Modifier.size(128.dp),
                             )
                             Spacer(Modifier.height(8.dp))
                             Text(

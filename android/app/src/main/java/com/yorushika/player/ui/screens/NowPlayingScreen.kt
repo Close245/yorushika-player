@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,6 +18,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -38,16 +40,21 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.yorushika.player.core.CatalogData
 import com.yorushika.player.core.LyricsParser
 import com.yorushika.player.core.PlaybackMode
@@ -73,6 +80,7 @@ fun NowPlayingScreen(
     val activeLineIndex = lyrics?.let {
         LyricsParser.activeLineIndex(it.lines, state.positionMs, it.offsetMs)
     } ?: -1
+    var fullScreenLyrics by remember { mutableStateOf(false) }
 
     Surface(
         modifier = Modifier
@@ -91,106 +99,79 @@ fun NowPlayingScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                IconButton(onClick = onCollapse, modifier = Modifier.testTag("now_playing_collapse")) {
+                IconButton(
+                    onClick = {
+                        if (fullScreenLyrics) fullScreenLyrics = false else onCollapse()
+                    },
+                    modifier = Modifier.testTag("now_playing_collapse"),
+                ) {
                     Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "收起播放页")
                 }
-                Text(
-                    text = release?.title ?: "正在播放",
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                IconButton(
-                    onClick = onImportLyrics,
-                    enabled = track != null,
-                    modifier = Modifier.testTag("now_playing_import_lyrics"),
-                ) {
-                    Icon(Icons.Rounded.Lyrics, contentDescription = "导入 LRC 歌词")
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            Image(
-                painter = painterResource(coverDrawableForKey(release?.coverKey)),
-                contentDescription = track?.title ?: "Yorushika",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(210.dp)
-                    .clip(RoundedCornerShape(22.dp)),
-            )
-
-            Spacer(Modifier.height(16.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
                     Text(
-                        text = track?.title ?: "尚未选择曲目",
-                        style = MaterialTheme.typography.titleLarge,
+                        text = if (fullScreenLyrics) (track?.title ?: "歌词") else (release?.title ?: "正在播放"),
+                        style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        text = track?.artist ?: "在曲库导入本地音频后开始播放",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    if (fullScreenLyrics && track != null) {
+                        Text(
+                            text = track.artist,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
                 }
-                if (track != null) {
+                Row {
                     IconButton(
-                        onClick = { onToggleLike(track.id) },
-                        modifier = Modifier.testTag("now_playing_like"),
+                        onClick = { fullScreenLyrics = !fullScreenLyrics },
+                        modifier = Modifier.testTag("now_playing_toggle_lyrics_view"),
                     ) {
                         Icon(
-                            imageVector = if (track.liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                            contentDescription = if (track.liked) "取消喜欢" else "喜欢",
-                            tint = if (track.liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            imageVector = if (fullScreenLyrics) Icons.Rounded.Album else Icons.Rounded.Lyrics,
+                            contentDescription = if (fullScreenLyrics) "返回封面" else "展开全屏歌词",
+                            tint = if (fullScreenLyrics) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
                         )
+                    }
+                    IconButton(
+                        onClick = onImportLyrics,
+                        enabled = track != null,
+                        modifier = Modifier.testTag("now_playing_import_lyrics"),
+                    ) {
+                        Icon(Icons.Rounded.Lyrics, contentDescription = "导入 LRC 歌词")
                     }
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
-
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface,
-            ) {
+            if (fullScreenLyrics) {
+                // 全屏沉浸歌词栏：大字号逐行同步，点击任意行跳转，顶部保留偏移调节
                 if (lyrics == null || lyrics.lines.isEmpty()) {
                     Column(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(16.dp),
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .testTag("screen_fullscreen_lyrics"),
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text(
-                            text = "暂无歌词",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(8.dp))
+                        Text("暂无歌词", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(10.dp))
                         if (track != null) {
-                            OutlinedButton(onClick = onImportLyrics) {
-                                Text("导入本地 LRC 歌词")
-                            }
+                            OutlinedButton(onClick = onImportLyrics) { Text("导入本地 LRC 歌词") }
                         }
                     }
                 } else {
-                    Column(modifier = Modifier.fillMaxSize()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .testTag("screen_fullscreen_lyrics"),
+                    ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                                .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
@@ -212,18 +193,23 @@ fun NowPlayingScreen(
                         }
                         LazyColumn(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 14.dp, vertical = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                                .fillMaxWidth()
+                                .weight(1f),
+                            contentPadding = PaddingValues(vertical = 28.dp),
+                            verticalArrangement = Arrangement.spacedBy(20.dp),
                         ) {
                             itemsIndexed(lyrics.lines) { index, line ->
                                 val active = index == activeLineIndex
                                 Text(
                                     text = line.text,
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.titleLarge.copy(
+                                        fontFamily = FontFamily.Serif,
+                                        fontSize = if (active) 23.sp else 18.sp,
+                                        lineHeight = if (active) 34.sp else 28.sp,
+                                    ),
                                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center,
+                                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                    textAlign = TextAlign.Start,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable(enabled = line.timeMs != null) {
@@ -231,6 +217,134 @@ fun NowPlayingScreen(
                                         }
                                         .padding(vertical = 4.dp),
                                 )
+                            }
+                        }
+                    }
+                }
+            } else {
+                Spacer(Modifier.height(12.dp))
+
+                // 直角正方形实体唱片封面
+                Image(
+                    painter = painterResource(coverDrawableForKey(release?.coverKey)),
+                    contentDescription = track?.title ?: "Yorushika",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(224.dp),
+                )
+
+                Spacer(Modifier.height(16.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = track?.title ?: "尚未选择曲目",
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = track?.artist ?: "在曲库导入本地音频后开始播放",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (track != null) {
+                        IconButton(
+                            onClick = { onToggleLike(track.id) },
+                            modifier = Modifier.testTag("now_playing_like"),
+                        ) {
+                            Icon(
+                                imageVector = if (track.liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                contentDescription = if (track.liked) "取消喜欢" else "喜欢",
+                                tint = if (track.liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                // 点击歌词预览卡片即可展开全屏歌词栏
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .clickable { fullScreenLyrics = true }
+                        .testTag("now_playing_lyrics_card"),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                ) {
+                    if (lyrics == null || lyrics.lines.isEmpty()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = "暂无歌词",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            if (track != null) {
+                                OutlinedButton(onClick = onImportLyrics) {
+                                    Text("导入本地 LRC 歌词")
+                                }
+                            }
+                        }
+                    } else {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "歌词 · 点击展开全屏",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Row {
+                                    TextButton(
+                                        onClick = { onAdjustLyricsOffset(-500L) },
+                                        modifier = Modifier.testTag("lyrics_offset_minus"),
+                                    ) { Text("-0.5s") }
+                                    TextButton(
+                                        onClick = { onAdjustLyricsOffset(500L) },
+                                        modifier = Modifier.testTag("lyrics_offset_plus"),
+                                    ) { Text("+0.5s") }
+                                }
+                            }
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 14.dp, vertical = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                itemsIndexed(lyrics.lines) { index, line ->
+                                    val active = index == activeLineIndex
+                                    Text(
+                                        text = line.text,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { fullScreenLyrics = true }
+                                            .padding(vertical = 4.dp),
+                                    )
+                                }
                             }
                         }
                     }

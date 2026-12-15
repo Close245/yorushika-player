@@ -50,7 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -209,9 +209,7 @@ fun PlaylistsScreen(
                         ) {
                             PlaylistCoverMosaic(
                                 tracks = tracks,
-                                modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(RoundedCornerShape(10.dp)),
+                                modifier = Modifier.size(56.dp),
                             )
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
@@ -297,8 +295,7 @@ private fun SpotifyPlaylistDetailView(
                         tracks = tracks,
                         modifier = Modifier
                             .size(204.dp)
-                            .shadow(14.dp, RoundedCornerShape(14.dp))
-                            .clip(RoundedCornerShape(14.dp)),
+                            .clip(RectangleShape),
                     )
                 }
 
@@ -484,9 +481,7 @@ private fun SpotifyTrackRow(
             painter = painterResource(coverDrawableForKey(release?.coverKey)),
             contentDescription = track.title,
             contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(48.dp)
-                .clip(RoundedCornerShape(8.dp)),
+            modifier = Modifier.size(48.dp),
         )
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {

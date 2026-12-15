@@ -81,9 +81,7 @@ fun MiniPlayerBar(
                     painter = painterResource(coverDrawableForKey(release?.coverKey)),
                     contentDescription = track?.title ?: "Yorushika",
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(10.dp)),
+                    modifier = Modifier.size(44.dp),
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {

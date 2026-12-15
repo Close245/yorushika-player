@@ -219,6 +219,12 @@ class EveryScreenComposeUiTest {
         composeRule.onNodeWithTag("screen_now_playing").assertIsDisplayed()
         composeRule.onNodeWithText("花吹雪が舞う").assertIsDisplayed()
 
+        // Tap lyrics card to expand full-screen lyrics view, then collapse back to cover view
+        composeRule.onNodeWithTag("now_playing_lyrics_card").performClick()
+        composeRule.onNodeWithTag("screen_fullscreen_lyrics").assertIsDisplayed()
+        composeRule.onNodeWithTag("now_playing_collapse").performClick()
+        composeRule.onNodeWithTag("now_playing_lyrics_card").assertIsDisplayed()
+
         // Adjust lyrics offset
         composeRule.onNodeWithTag("lyrics_offset_plus").performClick()
         assertEquals(500L, controller.state.value.currentLyrics?.offsetMs)

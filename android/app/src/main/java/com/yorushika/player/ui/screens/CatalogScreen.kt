@@ -22,7 +22,9 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -93,9 +95,7 @@ fun CatalogScreen(
                         painter = painterResource(coverDrawableForKey(release.coverKey)),
                         contentDescription = release.title,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(72.dp)
-                            .clip(RoundedCornerShape(12.dp)),
+                        modifier = Modifier.size(72.dp),
                     )
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -152,9 +152,7 @@ private fun ReleaseDetailView(
                     painter = painterResource(coverDrawableForKey(release.coverKey)),
                     contentDescription = release.title,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(104.dp)
-                        .clip(RoundedCornerShape(16.dp)),
+                    modifier = Modifier.size(112.dp),
                 )
                 Spacer(Modifier.width(16.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -178,25 +176,21 @@ private fun ReleaseDetailView(
             val matchedLocal = state.tracks.firstOrNull {
                 it.title.lowercase().contains(trackTitle.lowercase())
             }
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(enabled = matchedLocal != null) {
-                        matchedLocal?.let { onPlayTrack(it.id) }
-                    },
-                color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(12.dp),
-            ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = matchedLocal != null) {
+                            matchedLocal?.let { onPlayTrack(it.id) }
+                        }
+                        .padding(horizontal = 4.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = "%02d".format(index + 1),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.width(28.dp),
+                        modifier = Modifier.width(30.dp),
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(trackTitle, style = MaterialTheme.typography.bodyMedium)
@@ -210,6 +204,10 @@ private fun ReleaseDetailView(
                         Icon(Icons.Rounded.PlayArrow, contentDescription = "播放", tint = MaterialTheme.colorScheme.primary)
                     }
                 }
+                HorizontalDivider(
+                    thickness = 0.6.dp,
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
+                )
             }
         }
     }
