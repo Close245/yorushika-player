@@ -1,0 +1,227 @@
+package com.yorushika.player.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import com.yorushika.player.core.LyricsData
+import com.yorushika.player.core.LyricsParser
+import com.yorushika.player.core.MediaTrack
+import com.yorushika.player.core.PlaybackMode
+import com.yorushika.player.core.Playlist
+import com.yorushika.player.core.ThemePreset
+
+interface PlayerRepository {
+    fun loadTracks(): List<MediaTrack>
+    fun upsertTrack(track: MediaTrack)
+    fun deleteTrack(trackId: String)
+    fun loadPlaylists(): List<Playlist>
+    fun upsertPlaylist(playlist: Playlist)
+    fun deletePlaylist(playlistId: String)
+    fun loadLyrics(trackId: String): LyricsData?
+    fun saveLyrics(lyrics: LyricsData)
+    fun loadThemePreset(): ThemePreset
+    fun saveThemePreset(preset: ThemePreset)
+    fun loadPlaybackMode(): PlaybackMode
+    fun savePlaybackMode(mode: PlaybackMode)
+}
+
+class InMemoryPlayerRepository(
+    initialTracks: List<MediaTrack> = emptyList(),
+    initialPlaylists: List<Playlist> = emptyList(),
+    initialLyrics: Map<String, LyricsData> = emptyMap(),
+) : PlayerRepository {
+    private val tracks = initialTracks.associateBy { it.id }.toMutableMap()
+    private val playlists = initialPlaylists.associateBy { it.id }.toMutableMap()
+    private val lyrics = initialLyrics.toMutableMap()
+    private var theme = ThemePreset.PAPER_LIGHT
+    private var mode = PlaybackMode.REPEAT_ALL
+
+    override fun loadTracks(): List<MediaTrack> = tracks.values.sortedBy { it.addedAtMs }
+    override fun upsertTrack(track: MediaTrack) { tracks[track.id] = track }
+    override fun deleteTrack(trackId: String) {
+        tracks.remove(trackId)
+        playlists.replaceAll { _, p -> p.copy(trackIds = p.trackIds.filterNot { it == trackId }) }
+    }
+
+    override fun loadPlaylists(): List<Playlist> = playlists.values.sortedBy { it.createdAtMs }
+    override fun upsertPlaylist(playlist: Playlist) { playlists[playlist.id] = playlist }
+    override fun deletePlaylist(playlistId: String) { playlists.remove(playlistId) }
+    override fun loadLyrics(trackId: String): LyricsData? = lyrics[trackId]
+    override fun saveLyrics(lyrics: LyricsData) { this.lyrics[lyrics.trackId] = lyrics }
+    override fun loadThemePreset(): ThemePreset = theme
+    override fun saveThemePreset(preset: ThemePreset) { theme = preset }
+    override fun loadPlaybackMode(): PlaybackMode = mode
+    override fun savePlaybackMode(mode: PlaybackMode) { this.mode = mode }
+}
+
+class SqlitePlayerRepository(context: Context) :
+    SQLiteOpenHelper(context.applicationContext, "yorushika_android.db", null, 1),
+    PlayerRepository {
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE tracks (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                artist TEXT NOT NULL,
+                album TEXT NOT NULL,
+                uri TEXT NOT NULL,
+                duration_ms INTEGER NOT NULL,
+                liked INTEGER NOT NULL DEFAULT 0,
+                release_id TEXT,
+                added_at_ms INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE playlists (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL,
+                track_ids TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE lyrics (
+                track_id TEXT PRIMARY KEY,
+                offset_ms INTEGER NOT NULL DEFAULT 0,
+                raw_lrc TEXT NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE prefs (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            )
+            """.trimIndent(),
+        )
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+
+    override fun loadTracks(): List<MediaTrack> {
+        val list = mutableListOf<MediaTrack>()
+        readableDatabase.rawQuery("SELECT * FROM tracks ORDER BY added_at_ms ASC", null).use { c ->
+            while (c.moveToNext()) {
+                list += MediaTrack(
+                    id = c.getString(0),
+                    title = c.getString(1),
+                    artist = c.getString(2),
+                    album = c.getString(3),
+                    uri = c.getString(4),
+                    durationMs = c.getLong(5),
+                    liked = c.getInt(6) != 0,
+                    releaseId = c.getString(7),
+                    addedAtMs = c.getLong(8),
+                )
+            }
+        }
+        return list
+    }
+
+    override fun upsertTrack(track: MediaTrack) {
+        val values = ContentValues().apply {
+            put("id", track.id)
+            put("title", track.title)
+            put("artist", track.artist)
+            put("album", track.album)
+            put("uri", track.uri)
+            put("duration_ms", track.durationMs)
+            put("liked", if (track.liked) 1 else 0)
+            put("release_id", track.releaseId)
+            put("added_at_ms", track.addedAtMs)
+        }
+        writableDatabase.insertWithOnConflict("tracks", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    override fun deleteTrack(trackId: String) {
+        writableDatabase.delete("tracks", "id = ?", arrayOf(trackId))
+        for (playlist in loadPlaylists()) {
+            if (trackId in playlist.trackIds) {
+                upsertPlaylist(playlist.copy(trackIds = playlist.trackIds.filterNot { it == trackId }))
+            }
+        }
+    }
+
+    override fun loadPlaylists(): List<Playlist> {
+        val list = mutableListOf<Playlist>()
+        readableDatabase.rawQuery("SELECT * FROM playlists ORDER BY created_at_ms ASC", null).use { c ->
+            while (c.moveToNext()) {
+                val rawIds = c.getString(3)
+                list += Playlist(
+                    id = c.getString(0),
+                    name = c.getString(1),
+                    description = c.getString(2),
+                    trackIds = if (rawIds.isBlank()) emptyList() else rawIds.split(","),
+                    createdAtMs = c.getLong(4),
+                )
+            }
+        }
+        return list
+    }
+
+    override fun upsertPlaylist(playlist: Playlist) {
+        val values = ContentValues().apply {
+            put("id", playlist.id)
+            put("name", playlist.name)
+            put("description", playlist.description)
+            put("track_ids", playlist.trackIds.joinToString(","))
+            put("created_at_ms", playlist.createdAtMs)
+        }
+        writableDatabase.insertWithOnConflict("playlists", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    override fun deletePlaylist(playlistId: String) {
+        writableDatabase.delete("playlists", "id = ?", arrayOf(playlistId))
+    }
+
+    override fun loadLyrics(trackId: String): LyricsData? {
+        readableDatabase.rawQuery("SELECT offset_ms, raw_lrc FROM lyrics WHERE track_id = ?", arrayOf(trackId)).use { c ->
+            if (!c.moveToFirst()) return null
+            val offsetMs = c.getLong(0)
+            val raw = c.getString(1)
+            return LyricsData(trackId = trackId, offsetMs = offsetMs, rawLrc = raw, lines = LyricsParser.parse(raw))
+        }
+    }
+
+    override fun saveLyrics(lyrics: LyricsData) {
+        val values = ContentValues().apply {
+            put("track_id", lyrics.trackId)
+            put("offset_ms", lyrics.offsetMs)
+            put("raw_lrc", lyrics.rawLrc)
+        }
+        writableDatabase.insertWithOnConflict("lyrics", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    private fun getPref(key: String): String? {
+        readableDatabase.rawQuery("SELECT value FROM prefs WHERE key = ?", arrayOf(key)).use { c ->
+            return if (c.moveToFirst()) c.getString(0) else null
+        }
+    }
+
+    private fun setPref(key: String, value: String) {
+        val values = ContentValues().apply {
+            put("key", key)
+            put("value", value)
+        }
+        writableDatabase.insertWithOnConflict("prefs", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    override fun loadThemePreset(): ThemePreset =
+        getPref("theme")?.let { runCatching { ThemePreset.valueOf(it) }.getOrNull() } ?: ThemePreset.PAPER_LIGHT
+
+    override fun saveThemePreset(preset: ThemePreset) = setPref("theme", preset.name)
+
+    override fun loadPlaybackMode(): PlaybackMode =
+        getPref("playback_mode")?.let { runCatching { PlaybackMode.valueOf(it) }.getOrNull() } ?: PlaybackMode.REPEAT_ALL
+
+    override fun savePlaybackMode(mode: PlaybackMode) = setPref("playback_mode", mode.name)
+}

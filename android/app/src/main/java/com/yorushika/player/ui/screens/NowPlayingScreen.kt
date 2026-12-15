@@ -1,0 +1,305 @@
+package com.yorushika.player.ui.screens
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.yorushika.player.core.CatalogData
+import com.yorushika.player.core.LyricsParser
+import com.yorushika.player.core.PlaybackMode
+import com.yorushika.player.core.PlayerUiState
+import com.yorushika.player.ui.theme.coverDrawableForKey
+
+@Composable
+fun NowPlayingScreen(
+    state: PlayerUiState,
+    onCollapse: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onSkipPrevious: () -> Unit,
+    onSkipNext: () -> Unit,
+    onSeek: (Long) -> Unit,
+    onCycleMode: () -> Unit,
+    onToggleLike: (String) -> Unit,
+    onImportLyrics: () -> Unit,
+    onAdjustLyricsOffset: (Long) -> Unit,
+) {
+    val track = state.currentTrack
+    val release = track?.releaseId?.let { id -> CatalogData.releases.firstOrNull { it.id == id } }
+    val lyrics = state.currentLyrics
+    val activeLineIndex = lyrics?.let {
+        LyricsParser.activeLineIndex(it.lines, state.positionMs, it.offsetMs)
+    } ?: -1
+
+    Surface(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("screen_now_playing"),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 22.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                IconButton(onClick = onCollapse, modifier = Modifier.testTag("now_playing_collapse")) {
+                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "收起播放页")
+                }
+                Text(
+                    text = release?.title ?: "正在播放",
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                IconButton(
+                    onClick = onImportLyrics,
+                    enabled = track != null,
+                    modifier = Modifier.testTag("now_playing_import_lyrics"),
+                ) {
+                    Icon(Icons.Rounded.Lyrics, contentDescription = "导入 LRC 歌词")
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Image(
+                painter = painterResource(coverDrawableForKey(release?.coverKey)),
+                contentDescription = track?.title ?: "Yorushika",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(210.dp)
+                    .clip(RoundedCornerShape(22.dp)),
+            )
+
+            Spacer(Modifier.height(16.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = track?.title ?: "尚未选择曲目",
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = track?.artist ?: "在曲库导入本地音频后开始播放",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (track != null) {
+                    IconButton(
+                        onClick = { onToggleLike(track.id) },
+                        modifier = Modifier.testTag("now_playing_like"),
+                    ) {
+                        Icon(
+                            imageVector = if (track.liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = if (track.liked) "取消喜欢" else "喜欢",
+                            tint = if (track.liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+            ) {
+                if (lyrics == null || lyrics.lines.isEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = "暂无歌词",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        if (track != null) {
+                            OutlinedButton(onClick = onImportLyrics) {
+                                Text("导入本地 LRC 歌词")
+                            }
+                        }
+                    }
+                } else {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "歌词偏移 ${lyrics.offsetMs / 1000.0}s",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Row {
+                                TextButton(
+                                    onClick = { onAdjustLyricsOffset(-500L) },
+                                    modifier = Modifier.testTag("lyrics_offset_minus"),
+                                ) { Text("-0.5s") }
+                                TextButton(
+                                    onClick = { onAdjustLyricsOffset(500L) },
+                                    modifier = Modifier.testTag("lyrics_offset_plus"),
+                                ) { Text("+0.5s") }
+                            }
+                        }
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            itemsIndexed(lyrics.lines) { index, line ->
+                                val active = index == activeLineIndex
+                                Text(
+                                    text = line.text,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(enabled = line.timeMs != null) {
+                                            line.timeMs?.let(onSeek)
+                                        }
+                                        .padding(vertical = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            val maxDuration = state.durationMs.coerceAtLeast(1L)
+            Slider(
+                value = state.positionMs.coerceIn(0L, maxDuration).toFloat(),
+                onValueChange = { onSeek(it.toLong()) },
+                valueRange = 0f..maxDuration.toFloat(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("now_playing_slider"),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    LyricsParser.formatTimestamp(state.positionMs),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    LyricsParser.formatTimestamp(state.durationMs),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                IconButton(onClick = onCycleMode, modifier = Modifier.testTag("now_playing_mode")) {
+                    val icon = when (state.playbackMode) {
+                        PlaybackMode.REPEAT_ONE -> Icons.Rounded.RepeatOne
+                        PlaybackMode.SHUFFLE -> Icons.Rounded.Shuffle
+                        else -> Icons.Rounded.Repeat
+                    }
+                    Icon(icon, contentDescription = state.playbackMode.label)
+                }
+                IconButton(onClick = onSkipPrevious, modifier = Modifier.testTag("now_playing_prev")) {
+                    Icon(Icons.Rounded.SkipPrevious, contentDescription = "上一首", modifier = Modifier.size(32.dp))
+                }
+                FilledIconButton(
+                    onClick = onTogglePlayPause,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .size(60.dp)
+                        .testTag("now_playing_play_pause"),
+                ) {
+                    Icon(
+                        imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (state.isPlaying) "暂停" else "播放",
+                        modifier = Modifier.size(32.dp),
+                    )
+                }
+                IconButton(onClick = onSkipNext, modifier = Modifier.testTag("now_playing_next")) {
+                    Icon(Icons.Rounded.SkipNext, contentDescription = "下一首", modifier = Modifier.size(32.dp))
+                }
+                Spacer(Modifier.width(48.dp))
+            }
+        }
+    }
+}
