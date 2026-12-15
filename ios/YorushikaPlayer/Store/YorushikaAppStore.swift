@@ -6,9 +6,16 @@ import YorushikaCore
 @Observable
 public final class YorushikaAppStore {
     public var activeTab: AppTab = .home
+    public var secondaryDestination: SecondaryDestination?
     public var tracks: [MediaTrack] = []
     public var playlists: [Playlist] = []
     public var lyricsByTrackId: [String: LyricsData] = [:]
+    public var bookmarks: [LyricBookmark] = []
+    public var unlockedChapterIds: Set<String> = []
+    public var skipStoryLock: Bool = false
+    public var galleryItems: [GalleryItem] = StoryData.defaultOfficialGallery
+    public var mvItems: [MvItem] = []
+    public var activeMvId: String?
 
     public var currentTrackId: String?
     public var queueIds: [String] = []
@@ -18,10 +25,28 @@ public final class YorushikaAppStore {
 
     public var playbackMode: PlaybackMode = .repeatAll
     public var themePreset: ThemePreset = .rainCappuccino
+    public var appLanguage: AppLanguage = .zhCN
+    public var themeEffectsEnabled: Bool = true
+    public var playbackScene: PlaybackScene = .rain
+    public var catalogCategory: ReleaseCategory = .all
+    public var catalogViewMode: CatalogViewMode = .list
     public var rememberProgress: Bool = true
     public var sleepTimerMinutes: Int = 0
     public var portraitDefaultPage: PortraitDefaultPage = .auto
     public var lyricFontScale: LyricFontScale = .standard
+
+    public var onlineLyricResults: [OnlineLyricCandidate] = []
+    public var onlineLyricLoading: Bool = false
+
+    public var sourcePriority: [OnlinePlatform] = SourceRouting.defaultOrder
+    public var respectUserSourceOrder: Bool = true
+    public var onlineAccounts: [OnlinePlatform: OnlineAccountState] = [:]
+    public var onlineActivePlatform: OnlinePlatform = .netease
+    public var onlineQuery: String = ""
+    public var onlineSearchResults: [OnlineTrack] = []
+    public var onlinePlaylists: [OnlinePlaylistSummary] = []
+    public var onlineLoading: Bool = false
+    public var activeOnlinePlatform: OnlinePlatform?
 
     public var nowPlayingPresented: Bool = false
     public var libraryQuery: String = ""
@@ -30,10 +55,28 @@ public final class YorushikaAppStore {
 
     private let engine: AudioPlaybackEngine
     private let stateFileURL: URL
+    private let lyricsService: OnlineLyricsServicing
+    private let credentialStore: SecureCredentialStoring
+    private let onlineMusicService: OnlineMusicServicing
     private var sleepTimerTask: Task<Void, Never>?
 
-    public init(engine: AudioPlaybackEngine = AudioPlaybackEngine(), stateFileURL: URL? = nil) {
+    public init(
+        engine: AudioPlaybackEngine = AudioPlaybackEngine(),
+        stateFileURL: URL? = nil,
+        lyricsService: OnlineLyricsServicing = LrclibOnlineLyricsService(),
+        credentialStore: SecureCredentialStoring? = nil,
+        onlineMusicService: OnlineMusicServicing? = nil
+    ) {
         self.engine = engine
+        self.lyricsService = lyricsService
+        #if canImport(Security)
+        let store = credentialStore ?? KeychainCredentialStore()
+        #else
+        let store = credentialStore ?? InMemoryCredentialStore()
+        #endif
+        self.credentialStore = store
+        self.onlineMusicService = onlineMusicService ?? MultiPlatformOnlineMusicService(credentialStore: store)
+        self.onlineAccounts = store.loadAccountStates()
         if let stateFileURL {
             self.stateFileURL = stateFileURL
         } else {
@@ -104,7 +147,17 @@ public final class YorushikaAppStore {
         tracks = saved.tracks
         playlists = saved.playlists
         lyricsByTrackId = saved.lyricsByTrackId
+        bookmarks = saved.bookmarks
+        unlockedChapterIds = Set(saved.unlockedChapterIds)
+        galleryItems = saved.galleryItems.isEmpty ? StoryData.defaultOfficialGallery : saved.galleryItems
+        mvItems = saved.mvItems
         themePreset = saved.themePreset
+        appLanguage = saved.appLanguage
+        themeEffectsEnabled = saved.themeEffectsEnabled
+        playbackScene = saved.playbackScene
+        catalogViewMode = saved.catalogViewMode
+        sourcePriority = SourceRouting.normalizeOrder(saved.sourcePriority)
+        respectUserSourceOrder = saved.respectUserSourceOrder
         playbackMode = saved.playbackMode
         rememberProgress = saved.rememberProgress
         portraitDefaultPage = saved.portraitDefaultPage
@@ -127,7 +180,17 @@ public final class YorushikaAppStore {
             tracks: tracks,
             playlists: playlists,
             lyricsByTrackId: lyricsByTrackId,
+            bookmarks: bookmarks,
+            unlockedChapterIds: Array(unlockedChapterIds),
+            galleryItems: galleryItems,
+            mvItems: mvItems,
             themePreset: themePreset,
+            appLanguage: appLanguage,
+            themeEffectsEnabled: themeEffectsEnabled,
+            playbackScene: playbackScene,
+            catalogViewMode: catalogViewMode,
+            sourcePriority: sourcePriority,
+            respectUserSourceOrder: respectUserSourceOrder,
             playbackMode: playbackMode,
             rememberProgress: rememberProgress,
             portraitDefaultPage: portraitDefaultPage,
@@ -346,10 +409,283 @@ public final class YorushikaAppStore {
     public func refreshLocalMetadata() {
         for idx in tracks.indices {
             if tracks[idx].releaseId == nil {
-                tracks[idx].releaseId = CatalogData.matchReleaseId(for: tracks[idx].title)
+                tracks[idx].releaseId = CatalogData.matchReleaseId(trackTitle: tracks[idx].title, album: tracks[idx].album)
             }
         }
         statusMessage = "已刷新 \(tracks.count) 首本地曲目标签与封面关联"
         persist()
+    }
+
+    // MARK: - Batch 1: Story, Gallery, Bookmarks, 3-Track Lyrics & LRCLIB
+
+    public func unlockStoryChapters(for track: MediaTrack) {
+        let matched = StoryData.chapters.filter { ch in
+            ch.releaseId == track.releaseId || ch.keyTracks.contains { track.title.lowercased().contains($0.lowercased()) }
+        }
+        if !matched.isEmpty {
+            matched.forEach { unlockedChapterIds.insert($0.id) }
+            persist()
+        }
+    }
+
+    public func addLyricBookmark(lineText: String, timeSeconds: Double) {
+        guard let track = currentTrack else { return }
+        let clean = lineText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        let item = LyricBookmark(
+            trackId: track.id,
+            trackTitle: track.title,
+            artist: track.artist,
+            lineText: clean,
+            timeSeconds: timeSeconds
+        )
+        bookmarks.insert(item, at: 0)
+        statusMessage = "已收藏到「留住的一句」"
+        persist()
+    }
+
+    public func deleteBookmark(_ id: String) {
+        bookmarks.removeAll { $0.id == id }
+        persist()
+    }
+
+    public func playFromBookmark(_ bookmark: LyricBookmark) {
+        if tracks.contains(where: { $0.id == bookmark.trackId }) {
+            playTrack(bookmark.trackId)
+            seek(to: bookmark.timeSeconds)
+            nowPlayingPresented = true
+        }
+    }
+
+    public func toggleGalleryFavorite(_ id: String) {
+        guard let idx = galleryItems.firstIndex(where: { $0.id == id }) else { return }
+        galleryItems[idx].favorite.toggle()
+        persist()
+    }
+
+    public func importGalleryImage(title: String, localPath: String) {
+        let item = GalleryItem(title: title, subtitle: "本地导入", category: "个人收藏", localImagePath: localPath)
+        galleryItems.insert(item, at: 0)
+        statusMessage = "已添加到夜鹿画廊"
+        persist()
+    }
+
+    public func importLyricsText(_ raw: String, trackType: LyricTrackType = .original) {
+        guard let currentTrackId else { return }
+        let parsed = LyricsParser.parse(raw)
+        var existing = lyricsByTrackId[currentTrackId] ?? LyricsData(trackId: currentTrackId)
+        switch trackType {
+        case .original:
+            existing.rawLrc = raw
+            existing.lines = parsed
+        case .translation:
+            existing.rawTranslation = raw
+            existing.translationLines = parsed
+        case .romaji:
+            existing.rawRomaji = raw
+            existing.romajiLines = parsed
+        }
+        lyricsByTrackId[currentTrackId] = existing
+        statusMessage = "已导入\(trackType.rawValue)歌词（\(parsed.count) 行）"
+        persist()
+    }
+
+    public func searchOnlineLyricsForCurrent() async {
+        guard let track = currentTrack else { return }
+        onlineLyricLoading = true
+        let results = await lyricsService.search(trackTitle: track.title, artist: track.artist)
+        onlineLyricLoading = false
+        onlineLyricResults = results
+        statusMessage = results.isEmpty ? "未找到在线歌词候选" : "找到 \(results.count) 条在线歌词"
+    }
+
+    public func applyOnlineLyricCandidate(_ candidate: OnlineLyricCandidate) {
+        let raw = candidate.syncedLrc.isEmpty ? candidate.plainLyrics : candidate.syncedLrc
+        guard !raw.isEmpty else { return }
+        importLyricsText(raw, trackType: .original)
+        onlineLyricResults = []
+    }
+
+    // MARK: - Batch 2: i18n, Theme Effects, Playback Scenes, Bookshelf & Local MV
+
+    public func setAppLanguage(_ lang: AppLanguage) {
+        appLanguage = lang
+        statusMessage = "语言：\(lang.label)"
+        persist()
+    }
+
+    public func setThemeEffectsEnabled(_ enabled: Bool) {
+        themeEffectsEnabled = enabled
+        persist()
+    }
+
+    public func cyclePlaybackScene() {
+        playbackScene = playbackScene.next()
+        statusMessage = "播放场景：\(playbackScene.label)"
+        persist()
+    }
+
+    public func setCatalogViewMode(_ mode: CatalogViewMode) {
+        catalogViewMode = mode
+        persist()
+    }
+
+    public func importMvURLs(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        for url in urls {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let bookmark = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
+            let title = url.deletingPathExtension().lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines)
+            let cleanTitle = title.isEmpty ? "未命名 MV" : title
+            let autoLinked = tracks.first { t in
+                cleanTitle.lowercased().contains(t.title.lowercased()) || t.title.lowercased().contains(cleanTitle.lowercased())
+            }?.id
+            let item = MvItem(title: cleanTitle, filePath: url.absoluteString, bookmarkData: bookmark, linkedTrackId: autoLinked)
+            mvItems.insert(item, at: 0)
+            if activeMvId == nil { activeMvId = item.id }
+        }
+        statusMessage = "已导入 \(urls.count) 个本地 MV"
+        persist()
+    }
+
+    public func deleteMvItem(_ id: String) {
+        mvItems.removeAll { $0.id == id }
+        if activeMvId == id { activeMvId = mvItems.first?.id }
+        statusMessage = "已删除 MV"
+        persist()
+    }
+
+    public func linkMv(_ mvId: String, to trackId: String?) {
+        guard let idx = mvItems.firstIndex(where: { $0.id == mvId }) else { return }
+        mvItems[idx].linkedTrackId = trackId
+        let name = trackId.flatMap { id in tracks.first(where: { $0.id == id })?.title }
+        statusMessage = name.map { "已关联音频《\($0)》" } ?? "已取消曲目关联"
+        persist()
+    }
+
+    // MARK: - Batch 3: 3-Platform Online Search, Playlists, Keychain Credentials & Failover
+
+    public func moveSourcePriority(_ platform: OnlinePlatform, delta: Int) {
+        sourcePriority = SourceRouting.moveOrder(sourcePriority, platform: platform, delta: delta)
+        statusMessage = "音源顺位：\(sourcePriority.map(\.shortLabel).joined(separator: " → "))"
+        persist()
+    }
+
+    public func setRespectUserSourceOrder(_ respect: Bool) {
+        respectUserSourceOrder = respect
+        persist()
+    }
+
+    public func saveOnlineCredential(platform: OnlinePlatform, cookie: String, nickname: String, customApiBaseUrl: String) {
+        credentialStore.saveCredential(platform: platform, cookie: cookie, nickname: nickname, customApiBaseUrl: customApiBaseUrl)
+        onlineAccounts = credentialStore.loadAccountStates()
+        statusMessage = "\(platform.label) 凭据已加密保存至 Keychain"
+    }
+
+    public func clearOnlineCredential(platform: OnlinePlatform) {
+        credentialStore.clearCredential(platform: platform)
+        onlineAccounts = credentialStore.loadAccountStates()
+        statusMessage = "已清除 \(platform.label) 凭据"
+    }
+
+    public func searchOnlineTracks() async {
+        let q = onlineQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return }
+        onlineLoading = true
+        let results = await onlineMusicService.searchTracks(platform: onlineActivePlatform, query: q)
+        onlineLoading = false
+        onlineSearchResults = results
+        statusMessage = results.isEmpty ? "\(onlineActivePlatform.shortLabel)未找到「\(q)」" : "\(onlineActivePlatform.shortLabel)找到 \(results.count) 首曲目"
+    }
+
+    public func fetchOnlinePlaylist(playlistId: String) async {
+        let clean = playlistId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        onlineLoading = true
+        let summary = await onlineMusicService.fetchPlaylist(platform: onlineActivePlatform, playlistId: clean)
+        onlineLoading = false
+        if let summary {
+            onlinePlaylists = [summary] + onlinePlaylists.filter { $0.id != summary.id }
+            statusMessage = "已加载在线歌单「\(summary.name)」(\(summary.tracks.count) 首)"
+        } else {
+            statusMessage = "未读取到\(onlineActivePlatform.shortLabel)歌单 #\(clean)"
+        }
+    }
+
+    public func importOnlinePlaylistToLocal(_ summary: OnlinePlaylistSummary) {
+        var addedIds: [String] = []
+        for online in summary.tracks {
+            let media = MediaTrack(
+                id: online.id,
+                title: online.title,
+                artist: online.artist,
+                album: online.album,
+                filePath: online.streamUrl.isEmpty ? "online://\(online.platform.rawValue)/\(online.remoteId)" : online.streamUrl,
+                durationSeconds: online.durationSeconds,
+                releaseId: CatalogData.matchReleaseId(trackTitle: online.title, album: online.album)
+            )
+            if let existingIdx = tracks.firstIndex(where: { $0.id == media.id }) {
+                tracks[existingIdx] = media
+            } else {
+                tracks.append(media)
+            }
+            addedIds.append(media.id)
+        }
+        playlists.append(Playlist(name: "\(summary.name) (\(summary.platform.shortLabel))", description: "导入自\(summary.platform.label)", trackIds: addedIds))
+        statusMessage = "已导入歌单「\(summary.name)」到本地 (\(addedIds.count) 首)"
+        persist()
+    }
+
+    public func playOnlineTrackWithFailover(_ track: OnlineTrack, excludePlatforms: Set<OnlinePlatform> = []) async {
+        guard let resolution = await MultiPlatformOnlineMusicService.resolveWithFailover(
+            service: onlineMusicService,
+            track: track,
+            accounts: onlineAccounts,
+            preferredOrder: sourcePriority,
+            respectUserOrder: respectUserSourceOrder,
+            excludePlatforms: excludePlatforms
+        ) else {
+            statusMessage = "三平台均暂不可播，请检查账号凭据或自建 API"
+            return
+        }
+        let resolved = resolution.track
+        let media = MediaTrack(
+            id: resolved.id,
+            title: resolved.title,
+            artist: resolved.artist,
+            album: resolved.album,
+            filePath: resolution.streamUrl,
+            durationSeconds: resolved.durationSeconds,
+            releaseId: CatalogData.matchReleaseId(trackTitle: resolved.title, album: resolved.album)
+        )
+        if let idx = tracks.firstIndex(where: { $0.id == media.id }) {
+            tracks[idx] = media
+        } else {
+            tracks.append(media)
+        }
+        activeOnlinePlatform = resolution.resolvedPlatform
+        playTrack(media.id)
+        if let from = resolution.fallbackFrom {
+            statusMessage = "\(from.shortLabel)受限，已自动切源至 \(resolution.resolvedPlatform.shortLabel)"
+        } else {
+            statusMessage = "正在通过 \(resolution.resolvedPlatform.shortLabel) 播放《\(resolved.title)》"
+        }
+        persist()
+    }
+
+    public func switchCurrentTrackSource() async {
+        guard let track = currentTrack else { return }
+        let currentPlat = activeOnlinePlatform ?? .netease
+        let stub = OnlineTrack(
+            id: track.id,
+            platform: currentPlat,
+            remoteId: track.id.components(separatedBy: ":").last ?? track.id,
+            title: track.title,
+            artist: track.artist,
+            album: track.album,
+            durationSeconds: track.durationSeconds
+        )
+        await playOnlineTrackWithFailover(stub, excludePlatforms: [currentPlat])
     }
 }

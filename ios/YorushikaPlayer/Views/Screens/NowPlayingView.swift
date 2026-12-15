@@ -36,66 +36,150 @@ struct NowPlayingView: View {
     var body: some View {
         let track = store.currentTrack
         let release = track?.releaseId.flatMap { id in CatalogData.releases.first { $0.id == id } }
+        let linkedMv = track.flatMap { t in store.mvItems.first { $0.linkedTrackId == t.id } }
         let lyrics = store.currentLyrics
         let activeIndex = lyrics.flatMap {
             LyricsParser.activeLineIndex(in: $0.lines, positionSeconds: store.positionSeconds, offsetSeconds: $0.offsetSeconds)
         }
 
-        VStack(spacing: 14) {
-            HStack {
-                Button {
-                    if sizeClass != .regular && fullScreenLyrics {
-                        fullScreenLyrics = false
-                    } else {
-                        store.nowPlayingPresented = false
-                    }
-                } label: {
-                    Image(systemName: "chevron.down")
-                        .font(.title3)
-                        .foregroundStyle(palette.text)
-                        .frame(width: 40, height: 40)
-                }
-                .buttonStyle(.plain)
-
-                Spacer()
-
-                VStack(spacing: 2) {
-                    Text(fullScreenLyrics ? (track?.title ?? "歌词") : (release?.title ?? "正在播放"))
-                        .font(.system(.headline, design: .serif))
-                        .foregroundStyle(palette.text)
-                        .lineLimit(1)
-                    if fullScreenLyrics, let track {
-                        Text(track.artist)
-                            .font(.caption)
-                            .foregroundStyle(palette.muted)
-                    }
-                }
-
-                Spacer()
-
-                HStack(spacing: 6) {
-                    if sizeClass != .regular {
-                        Button {
-                            fullScreenLyrics.toggle()
-                        } label: {
-                            Image(systemName: fullScreenLyrics ? "opticaldisc" : "quote.bubble")
-                                .font(.title3)
-                                .foregroundStyle(fullScreenLyrics ? palette.primary : palette.text)
-                                .frame(width: 36, height: 36)
+        ZStack {
+            palette.background.ignoresSafeArea()
+            if store.themeEffectsEnabled {
+                PlaybackSceneBackdropView(
+                    scene: store.playbackScene,
+                    isPlaying: store.isPlaying,
+                    primaryColor: palette.primary
+                )
+            }
+            VStack(spacing: 14) {
+                HStack {
+                    Button {
+                        if sizeClass != .regular && fullScreenLyrics {
+                            fullScreenLyrics = false
+                        } else {
+                            store.nowPlayingPresented = false
                         }
-                        .buttonStyle(.plain)
-                    }
-
-                    Button(action: onImportLyrics) {
-                        Image(systemName: "doc.badge.plus")
+                    } label: {
+                        Image(systemName: "chevron.down")
                             .font(.title3)
                             .foregroundStyle(palette.text)
-                            .frame(width: 36, height: 36)
+                            .frame(width: 40, height: 40)
                     }
                     .buttonStyle(.plain)
-                    .disabled(track == nil)
+
+                    Spacer()
+
+                    VStack(spacing: 2) {
+                        Text(fullScreenLyrics ? (track?.title ?? "歌词") : (release?.title ?? "正在播放"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(palette.text)
+                            .lineLimit(1)
+                        if fullScreenLyrics, let track {
+                            Text(track.artist)
+                                .font(.caption)
+                                .foregroundStyle(palette.muted)
+                        }
+                    }
+
+                    Spacer()
+
+                    HStack(spacing: 4) {
+                        if store.activeOnlinePlatform != nil {
+                            Button {
+                                Task { await store.switchCurrentTrackSource() }
+                            } label: {
+                                Image(systemName: "arrow.left.arrow.right")
+                                    .font(.body)
+                                    .foregroundStyle(palette.primary)
+                                    .frame(width: 32, height: 32)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        if let linkedMv {
+                            Button {
+                                store.nowPlayingPresented = false
+                                store.activeMvId = linkedMv.id
+                                store.secondaryDestination = .mv
+                            } label: {
+                                Image(systemName: "film")
+                                    .font(.body)
+                                    .foregroundStyle(palette.primary)
+                                    .frame(width: 32, height: 32)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        Button {
+                            store.cyclePlaybackScene()
+                        } label: {
+                            Image(systemName: "sparkles")
+                                .font(.body)
+                                .foregroundStyle(palette.primary)
+                                .frame(width: 32, height: 32)
+                        }
+                        .buttonStyle(.plain)
+
+                        if sizeClass != .regular {
+                            Button {
+                                fullScreenLyrics.toggle()
+                            } label: {
+                                Image(systemName: fullScreenLyrics ? "opticaldisc" : "quote.bubble")
+                                    .font(.body)
+                                    .foregroundStyle(fullScreenLyrics ? palette.primary : palette.text)
+                                    .frame(width: 32, height: 32)
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        Button {
+                            Task { await store.searchOnlineLyricsForCurrent() }
+                        } label: {
+                            Image(systemName: "icloud.and.arrow.down")
+                                .font(.body)
+                                .foregroundStyle(palette.text)
+                                .frame(width: 32, height: 32)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(track == nil || store.onlineLyricLoading)
+
+                        Button(action: onImportLyrics) {
+                            Image(systemName: "doc.badge.plus")
+                                .font(.body)
+                                .foregroundStyle(palette.text)
+                                .frame(width: 32, height: 32)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(track == nil)
+                    }
                 }
-            }
+
+                if !store.onlineLyricResults.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("在线歌词候选（点击套用）")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(palette.primary)
+                        ForEach(store.onlineLyricResults.prefix(3)) { cand in
+                            Button {
+                                store.applyOnlineLyricCandidate(cand)
+                            } label: {
+                                HStack {
+                                    Text("\(cand.title) · \(cand.artist)")
+                                        .font(.caption)
+                                        .foregroundStyle(palette.text)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    Text(cand.syncedLrc.isEmpty ? "纯文本" : "同步 LRC")
+                                        .font(.caption2)
+                                        .foregroundStyle(palette.primary)
+                                }
+                                .padding(.vertical, 4)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(10)
+                    .background(palette.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
 
             if sizeClass == .regular {
                 // iPad 宽屏分栏布局：左侧直角正方形封面 + 播放控制，右侧全高同步歌词
@@ -131,6 +215,17 @@ struct NowPlayingView: View {
                                 .font(.caption)
                                 .foregroundStyle(palette.muted)
                             Spacer()
+                            if let activeIdx = activeIndex, activeIdx < lyrics.lines.count {
+                                Button {
+                                    let activeLine = lyrics.lines[activeIdx]
+                                    store.addLyricBookmark(lineText: activeLine.text, timeSeconds: activeLine.timeSeconds ?? store.positionSeconds)
+                                } label: {
+                                    Image(systemName: "bookmark")
+                                        .font(.caption)
+                                        .foregroundStyle(palette.primary)
+                                }
+                                .buttonStyle(.plain)
+                            }
                             offsetButtons
                         }
                         .padding(.horizontal, 14)
@@ -174,9 +269,9 @@ struct NowPlayingView: View {
 
                 transportBlock()
             }
+            }
+            .padding(20)
         }
-        .padding(20)
-        .background(palette.background.ignoresSafeArea())
         .onAppear {
             fullScreenLyrics = store.portraitDefaultPage == .lyrics
         }

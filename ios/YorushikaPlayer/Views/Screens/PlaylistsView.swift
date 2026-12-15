@@ -3,132 +3,121 @@ import YorushikaCore
 
 struct PlaylistsView: View {
     @Environment(\.yorushikaPalette) private var palette
+    @Environment(\.yorushikaStrings) private var strings
     let store: YorushikaAppStore
     @State private var selectedPlaylistId: String?
-    @State private var showCreateForm = false
+    @State private var showCreateAlert = false
     @State private var draftName = ""
-    @State private var draftDescription = ""
+    @State private var pendingDeletePlaylist: Playlist?
 
     var body: some View {
-        if let playlistId = selectedPlaylistId,
-           let playlist = store.playlists.first(where: { $0.id == playlistId }) {
-            SpotifyPlaylistDetailView(playlist: playlist, store: store) {
-                selectedPlaylistId = nil
-            }
-        } else {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack {
-                        Text("个人歌单")
-                            .font(.system(.title, design: .serif).weight(.medium))
-                            .foregroundStyle(palette.text)
-                        Spacer()
-                        Button {
-                            showCreateForm.toggle()
-                        } label: {
-                            Label("新建歌单", systemImage: "plus")
-                                .font(.subheadline.weight(.medium))
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 8)
-                                .background(palette.primary)
-                                .foregroundStyle(palette.onPrimary)
-                                .clipShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    if showCreateForm {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("新建歌单")
-                                .font(.system(.headline, design: .serif))
+        Group {
+            if let playlistId = selectedPlaylistId,
+               let playlist = store.playlists.first(where: { $0.id == playlistId }) {
+                SpotifyPlaylistDetailView(playlist: playlist, store: store) {
+                    selectedPlaylistId = nil
+                }
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack {
+                            Text(strings.playlistsTitle)
+                                .font(.system(.title3).weight(.bold))
                                 .foregroundStyle(palette.text)
-                            TextField("歌单名称", text: $draftName)
-                                .padding(10)
-                                .background(palette.background)
-                                .clipShape(RoundedRectangle(cornerRadius: 10))
-                            TextField("简介（可选）", text: $draftDescription)
-                                .padding(10)
-                                .background(palette.background)
-                                .clipShape(RoundedRectangle(cornerRadius: 10))
-                            HStack {
-                                Spacer()
-                                Button("取消") {
-                                    showCreateForm = false
-                                    draftName = ""
-                                    draftDescription = ""
-                                }
-                                .foregroundStyle(palette.muted)
-                                Button("创建") {
-                                    guard !draftName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-                                    store.createPlaylist(name: draftName, description: draftDescription)
-                                    draftName = ""
-                                    draftDescription = ""
-                                    showCreateForm = false
-                                }
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 8)
-                                .background(palette.primary)
-                                .foregroundStyle(palette.onPrimary)
-                                .clipShape(Capsule())
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(14)
-                        .background(palette.surface)
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    }
-
-                    if store.playlists.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("还没有个人歌单")
-                                .font(.headline)
-                                .foregroundStyle(palette.text)
-                            Text("点击右上角「新建歌单」，将本地收藏按心情或季节整理。")
-                                .font(.subheadline)
-                                .foregroundStyle(palette.muted)
-                        }
-                        .padding(20)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(palette.surface)
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    } else {
-                        ForEach(store.playlists) { playlist in
-                            let tracks = playlist.trackIds.compactMap { id in store.tracks.first { $0.id == id } }
+                            Spacer()
                             Button {
-                                selectedPlaylistId = playlist.id
+                                draftName = ""
+                                showCreateAlert = true
                             } label: {
-                                HStack(spacing: 12) {
-                                    PlaylistSquareMosaic(tracks: tracks, size: 56)
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(playlist.name)
-                                            .font(.system(.headline, design: .serif))
-                                            .foregroundStyle(palette.text)
-                                            .lineLimit(1)
-                                        Text("\(playlist.trackIds.count) 首歌曲" + (playlist.description.isEmpty ? "" : " · \(playlist.description)"))
-                                            .font(.caption)
-                                            .foregroundStyle(palette.muted)
-                                            .lineLimit(1)
-                                    }
-                                    Spacer()
-                                    Button {
-                                        store.deletePlaylist(playlist.id)
-                                    } label: {
-                                        Image(systemName: "trash")
-                                            .foregroundStyle(palette.muted)
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                                .padding(12)
-                                .background(palette.surface)
-                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                Label(strings.createPlaylist, systemImage: "plus")
+                                    .font(.subheadline.weight(.medium))
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 8)
+                                    .background(palette.primary)
+                                    .foregroundStyle(palette.onPrimary)
+                                    .clipShape(Capsule())
                             }
                             .buttonStyle(.plain)
                         }
+
+                        if store.playlists.isEmpty {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("还没有个人歌单")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(palette.text.opacity(0.86))
+                                Text("点击右上角「新建歌单」，将本地收藏按心情或季节整理。")
+                                    .font(.caption)
+                                    .foregroundStyle(palette.muted)
+                            }
+                            .padding(20)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(palette.surface)
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        } else {
+                            ForEach(store.playlists) { playlist in
+                                let tracks = playlist.trackIds.compactMap { id in store.tracks.first { $0.id == id } }
+                                Button {
+                                    selectedPlaylistId = playlist.id
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        PlaylistSquareMosaic(tracks: tracks, size: 56)
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(playlist.name)
+                                                .font(.system(.subheadline).weight(.medium))
+                                                .foregroundStyle(palette.text.opacity(0.86))
+                                                .lineLimit(1)
+                                            Text("\(playlist.trackIds.count) 首歌曲" + (playlist.description.isEmpty ? "" : " · \(playlist.description)"))
+                                                .font(.caption)
+                                                .foregroundStyle(palette.muted)
+                                                .lineLimit(1)
+                                        }
+                                        Spacer()
+                                        Button {
+                                            pendingDeletePlaylist = playlist
+                                        } label: {
+                                            Image(systemName: "trash")
+                                                .foregroundStyle(palette.muted)
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                    .padding(12)
+                                    .background(palette.surface)
+                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
                     }
+                    .padding(18)
                 }
-                .padding(18)
+                .background(palette.background.ignoresSafeArea())
             }
-            .background(palette.background.ignoresSafeArea())
+        }
+        .alert("新建歌单", isPresented: $showCreateAlert) {
+            TextField("输入歌单名", text: $draftName)
+            Button("取消", role: .cancel) { draftName = "" }
+            Button("创建") {
+                if !draftName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    store.createPlaylist(name: draftName, description: "")
+                }
+                draftName = ""
+            }
+        }
+        .alert(
+            "确认删除歌单？",
+            isPresented: Binding(
+                get: { pendingDeletePlaylist != nil },
+                set: { if !$0 { pendingDeletePlaylist = nil } }
+            ),
+            presenting: pendingDeletePlaylist
+        ) { target in
+            Button("取消", role: .cancel) { pendingDeletePlaylist = nil }
+            Button("确认删除", role: .destructive) {
+                store.deletePlaylist(target.id)
+                pendingDeletePlaylist = nil
+            }
+        } message: { target in
+            Text("将删除歌单「\(target.name)」，此操作无法撤销（不会删除本地音频文件）。")
         }
     }
 }

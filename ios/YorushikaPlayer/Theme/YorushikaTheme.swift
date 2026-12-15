@@ -75,10 +75,19 @@ private struct PaletteKey: EnvironmentKey {
     static let defaultValue: YorushikaPalette = .forPreset(.rainCappuccino)
 }
 
+private struct StringsKey: EnvironmentKey {
+    static let defaultValue: AppStrings = .forLanguage(.zhCN)
+}
+
 public extension EnvironmentValues {
     var yorushikaPalette: YorushikaPalette {
         get { self[PaletteKey.self] }
         set { self[PaletteKey.self] = newValue }
+    }
+
+    var yorushikaStrings: AppStrings {
+        get { self[StringsKey.self] }
+        set { self[StringsKey.self] = newValue }
     }
 }
 

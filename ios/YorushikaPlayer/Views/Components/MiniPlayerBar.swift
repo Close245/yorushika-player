@@ -11,23 +11,13 @@ struct MiniPlayerBar: View {
         let progress = store.durationSeconds > 0 ? min(max(store.positionSeconds / store.durationSeconds, 0), 1) : 0
 
         VStack(spacing: 0) {
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Rectangle().fill(palette.surfaceVariant)
-                    Rectangle()
-                        .fill(palette.primary)
-                        .frame(width: geo.size.width * progress)
-                }
-            }
-            .frame(height: 2)
-
             HStack(spacing: 12) {
                 SquareCoverImage(assetName: release?.coverAssetName, size: 44)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(track?.title ?? "选择一首，开始聆听")
-                        .font(.system(.subheadline, design: .serif).weight(.semibold))
-                        .foregroundStyle(palette.text)
+                        .font(.system(.subheadline).weight(.medium))
+                        .foregroundStyle(palette.text.opacity(0.88))
                         .lineLimit(1)
                     Text(track?.artist ?? "本地音乐 · Yorushika")
                         .font(.caption)
@@ -58,6 +48,17 @@ struct MiniPlayerBar: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
+
+            // Progress bar along the bottom edge
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Rectangle().fill(palette.surfaceVariant)
+                    Rectangle()
+                        .fill(palette.primary)
+                        .frame(width: geo.size.width * progress)
+                }
+            }
+            .frame(height: 2.5)
         }
         .background(palette.surface)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))

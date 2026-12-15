@@ -3,7 +3,7 @@ import YorushikaCore
 
 struct HomeView: View {
     @Environment(\.yorushikaPalette) private var palette
-    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.yorushikaStrings) private var strings
     let store: YorushikaAppStore
     let onImportAudio: () -> Void
     let onOpenRelease: (YorushikaRelease) -> Void
@@ -15,13 +15,13 @@ struct HomeView: View {
                     Image("ic_elma")
                         .resizable()
                         .scaledToFill()
-                        .frame(width: 42, height: 42)
+                        .frame(width: 40, height: 40)
                         .clipShape(Circle())
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Yorushika")
-                            .font(.system(.title2, design: .serif).weight(.semibold))
+                            .font(.system(.title3).weight(.bold))
                             .foregroundStyle(palette.text)
-                        Text("为喜欢的声音留一个位置")
+                        Text(strings.homeTagline)
                             .font(.caption)
                             .foregroundStyle(palette.muted)
                     }
@@ -29,18 +29,17 @@ struct HomeView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("让故事，在旋律里继续")
-                        .font(.system(.title, design: .serif).weight(.medium))
+                    Text(strings.homeHeroTitle)
+                        .font(.system(size: 24, weight: .medium, design: .serif))
                         .foregroundStyle(palette.text)
-                    Text("本地音乐优先，支持后台锁屏播放、LRC 同步歌词与夜鹿作品目录归类。")
+                    Text(strings.homeHeroSubtitle)
                         .font(.subheadline)
                         .foregroundStyle(palette.muted)
-
                     HStack(spacing: 10) {
                         Button(action: onImportAudio) {
-                            Label("导入本地音乐", systemImage: "plus")
+                            Label(strings.importAudio, systemImage: "plus")
                                 .font(.subheadline.weight(.medium))
-                                .padding(.horizontal, 16)
+                                .padding(.horizontal, 14)
                                 .padding(.vertical, 10)
                                 .background(palette.primary)
                                 .foregroundStyle(palette.onPrimary)
@@ -49,15 +48,15 @@ struct HomeView: View {
                         .buttonStyle(.plain)
 
                         Button {
-                            store.activeTab = .library
                             store.libraryFavoritesOnly = true
+                            store.activeTab = .library
                         } label: {
-                            Label("我喜欢 (\(store.likedTracks.count))", systemImage: "heart.fill")
+                            Label("\(strings.favorites) (\(store.likedTracks.count))", systemImage: "heart.fill")
                                 .font(.subheadline.weight(.medium))
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 10)
-                                .foregroundStyle(palette.primary)
                                 .overlay(Capsule().stroke(palette.outline, lineWidth: 1))
+                                .foregroundStyle(palette.text)
                         }
                         .buttonStyle(.plain)
                     }
@@ -68,58 +67,100 @@ struct HomeView: View {
                 .background(palette.surface)
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
 
-                HStack(spacing: 10) {
-                    StatCard(title: "本地曲目", value: "\(store.tracks.count)")
-                    StatCard(title: "个人歌单", value: "\(store.playlists.count)")
-                    StatCard(title: "收录专辑", value: "\(CatalogData.releases.count)")
+                // 2x2 Quick Access Grid (Story / Gallery / Local MV / Online 3-Platform)
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                    quickCard(title: strings.storyTimeline, subtitle: "\(store.unlockedChapterIds.count) 篇", icon: "book") {
+                        store.secondaryDestination = .story
+                    }
+                    quickCard(title: strings.galleryTitle, subtitle: "\(store.galleryItems.count) 张", icon: "photo.on.rectangle") {
+                        store.secondaryDestination = .gallery
+                    }
+                    quickCard(title: strings.mvLibrary, subtitle: "\(store.mvItems.count) 部", icon: "film") {
+                        store.secondaryDestination = .mv
+                    }
+                    quickCard(title: strings.onlineSources, subtitle: store.sourcePriority.map(\.shortLabel).joined(separator: "·"), icon: "waveform") {
+                        store.secondaryDestination = .online
+                    }
                 }
 
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("夜鹿作品选集")
-                        .font(.system(.headline, design: .serif))
+                // 留住的一句 Bookmark card
+                Button {
+                    if let latest = store.bookmarks.first {
+                        store.playFromBookmark(latest)
+                    } else {
+                        store.secondaryDestination = .bookmarks
+                    }
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(strings.bookmarksTitle)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(palette.primary)
+                            Text(store.bookmarks.first.map { "「\($0.lineText)」" } ?? "在播放页收藏你喜欢的歌词句子")
+                                .font(.subheadline)
+                                .foregroundStyle(palette.text.opacity(0.84))
+                                .lineLimit(2)
+                        }
+                        Spacer()
+                        Button("全部 (\(store.bookmarks.count))") {
+                            store.secondaryDestination = .bookmarks
+                        }
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(palette.primary)
+                    }
+                    .padding(14)
+                    .background(palette.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                .buttonStyle(.plain)
+
+                // Featured releases with 3-tier hierarchy
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(strings.featuredReleases)
+                        .font(.system(.title3).weight(.bold))
                         .foregroundStyle(palette.text)
 
-                    if sizeClass == .regular {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 14)], spacing: 14) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 12) {
                             ForEach(CatalogData.releases) { release in
-                                ReleaseCard(release: release, onTap: { onOpenRelease(release) })
-                            }
-                        }
-                    } else {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 12) {
-                                ForEach(CatalogData.releases) { release in
-                                    ReleaseCard(release: release, onTap: { onOpenRelease(release) })
-                                        .frame(width: 148)
+                                Button {
+                                    onOpenRelease(release)
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        SquareCoverImage(assetName: release.coverAssetName, size: 128)
+                                        Text(release.title)
+                                            .font(.system(.subheadline).weight(.medium))
+                                            .foregroundStyle(palette.text.opacity(0.80))
+                                            .lineLimit(1)
+                                        Text("\(release.year) · \(release.tracks.count) 曲")
+                                            .font(.caption)
+                                            .foregroundStyle(palette.muted)
+                                    }
+                                    .frame(width: 128, alignment: .leading)
+                                    .padding(10)
+                                    .background(palette.surface)
+                                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                                 }
+                                .buttonStyle(.plain)
                             }
                         }
                     }
                 }
 
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(store.tracks.isEmpty ? "开始你的本地收藏" : "最近添加")
-                        .font(.system(.headline, design: .serif))
-                        .foregroundStyle(palette.text)
-
-                    if store.tracks.isEmpty {
-                        Text("尚未导入本地歌曲，点击上方「导入本地音乐」选择 FLAC / MP3 / M4A / WAV 文件。")
-                            .font(.subheadline)
-                            .foregroundStyle(palette.muted)
-                            .padding(18)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(palette.surface)
-                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    } else {
-                        ForEach(Array(store.tracks.suffix(5).reversed())) { track in
+                if !store.tracks.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(strings.recentlyAdded)
+                            .font(.system(.title3).weight(.bold))
+                            .foregroundStyle(palette.text)
+                        ForEach(store.tracks.suffix(5).reversed()) { track in
                             Button {
                                 store.playTrack(track.id)
                             } label: {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(track.title)
-                                            .font(.subheadline.weight(.medium))
-                                            .foregroundStyle(palette.text)
+                                            .font(.system(.subheadline).weight(.medium))
+                                            .foregroundStyle(palette.text.opacity(0.84))
                                             .lineLimit(1)
                                         Text(track.artist)
                                             .font(.caption)
@@ -141,49 +182,26 @@ struct HomeView: View {
             }
             .padding(18)
         }
-        .background(palette.background.ignoresSafeArea())
     }
-}
 
-private struct StatCard: View {
-    @Environment(\.yorushikaPalette) private var palette
-    let title: String
-    let value: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(value)
-                .font(.system(.title2, design: .serif).weight(.semibold))
-                .foregroundStyle(palette.primary)
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(palette.muted)
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(palette.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-}
-
-private struct ReleaseCard: View {
-    @Environment(\.yorushikaPalette) private var palette
-    let release: YorushikaRelease
-    let onTap: () -> Void
-
-    var body: some View {
-        Button(action: onTap) {
-            VStack(alignment: .leading, spacing: 8) {
-                SquareCoverImage(assetName: release.coverAssetName, size: 128)
-                Text(release.title)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(palette.text)
-                    .lineLimit(1)
-                Text("\(release.year) · \(release.tracks.count) 曲")
-                    .font(.caption)
-                    .foregroundStyle(palette.muted)
+    private func quickCard(title: String, subtitle: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: icon)
+                    .foregroundStyle(palette.primary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(palette.text.opacity(0.86))
+                        .lineLimit(1)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(palette.primary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
             }
-            .padding(10)
+            .padding(12)
             .background(palette.surface)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
