@@ -21,7 +21,10 @@ import com.yorushika.player.playback.PlaybackEngine
 import com.yorushika.player.playback.PlayerController
 import com.yorushika.player.playback.YorushikaPlaybackService
 import com.yorushika.player.ui.YorushikaApp
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -101,6 +104,22 @@ class MainActivity : ComponentActivity() {
                 }
                 delay(500L)
             }
+        }
+
+        lifecycleScope.launch {
+            var sleepJob: Job? = null
+            playerController.state
+                .map { it.sleepTimerMinutes }
+                .distinctUntilChanged()
+                .collect { minutes ->
+                    sleepJob?.cancel()
+                    if (minutes > 0) {
+                        sleepJob = launch {
+                            delay(minutes * 60_000L)
+                            playerController.onSleepTimerExpired()
+                        }
+                    }
+                }
         }
 
         setContent {

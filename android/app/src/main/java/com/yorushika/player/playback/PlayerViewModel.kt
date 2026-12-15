@@ -32,18 +32,30 @@ class PlayerController(
     private val repository: PlayerRepository,
     private val engine: PlaybackEngine = NoOpPlaybackEngine,
 ) {
-    private val _state = MutableStateFlow(
-        PlayerUiState(
-            tracks = repository.loadTracks(),
+    private val _state = MutableStateFlow(buildInitialState())
+    val state: StateFlow<PlayerUiState> = _state.asStateFlow()
+
+    private fun buildInitialState(): PlayerUiState {
+        val tracks = repository.loadTracks()
+        val rememberProgress = repository.loadRememberProgress()
+        val (savedTrackId, savedPos) = if (rememberProgress) repository.loadLastPlayback() else (null to 0L)
+        val restoredTrack = savedTrackId?.let { id -> tracks.firstOrNull { it.id == id } }
+        return PlayerUiState(
+            tracks = tracks,
             playlists = repository.loadPlaylists(),
+            currentTrackId = restoredTrack?.id,
+            queueIds = if (restoredTrack != null) tracks.map { it.id } else emptyList(),
+            isPlaying = false,
+            positionMs = if (restoredTrack != null) savedPos else 0L,
+            durationMs = restoredTrack?.durationMs?.takeIf { it > 0L } ?: 0L,
+            currentLyrics = restoredTrack?.let { repository.loadLyrics(it.id) },
             themePreset = repository.loadThemePreset(),
             playbackMode = repository.loadPlaybackMode(),
-            rememberProgress = repository.loadRememberProgress(),
+            rememberProgress = rememberProgress,
             portraitDefaultPage = repository.loadPortraitDefaultPage(),
             lyricFontScale = repository.loadLyricFontScale(),
-        ),
-    )
-    val state: StateFlow<PlayerUiState> = _state.asStateFlow()
+        )
+    }
 
     fun selectTab(tab: AppTab) {
         _state.update {
@@ -132,6 +144,9 @@ class PlayerController(
         val nextQueue = queue ?: _state.value.tracks.map { it.id }
         val lyrics = repository.loadLyrics(track.id)
         engine.loadAndPlay(track)
+        if (_state.value.rememberProgress) {
+            repository.saveLastPlayback(track.id, 0L)
+        }
         _state.update {
             it.copy(
                 currentTrackId = track.id,
@@ -188,7 +203,21 @@ class PlayerController(
     fun seekTo(positionMs: Long) {
         val clamped = positionMs.coerceIn(0L, _state.value.durationMs.coerceAtLeast(1L))
         engine.seekTo(clamped)
+        if (_state.value.rememberProgress) {
+            repository.saveLastPlayback(_state.value.currentTrackId, clamped)
+        }
         _state.update { it.copy(positionMs = clamped) }
+    }
+
+    fun onSleepTimerExpired() {
+        engine.setPlaying(false)
+        _state.update {
+            it.copy(
+                isPlaying = false,
+                sleepTimerMinutes = 0,
+                statusMessage = "睡眠定时已到达，已自动暂停播放",
+            )
+        }
     }
 
     fun syncPlaybackProgress(positionMs: Long, durationMs: Long, isPlaying: Boolean) {

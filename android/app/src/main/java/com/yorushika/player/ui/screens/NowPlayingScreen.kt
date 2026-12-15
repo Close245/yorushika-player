@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Pause
@@ -80,7 +81,24 @@ fun NowPlayingScreen(
     val activeLineIndex = lyrics?.let {
         LyricsParser.activeLineIndex(it.lines, state.positionMs, it.offsetMs)
     } ?: -1
-    var fullScreenLyrics by remember { mutableStateOf(false) }
+    var fullScreenLyrics by remember(state.portraitDefaultPage) {
+        mutableStateOf(state.portraitDefaultPage == "歌词")
+    }
+    val previewLyricSize = when (state.lyricFontScale) {
+        "紧凑" -> 13.sp
+        "较大" -> 17.sp
+        else -> 15.sp
+    }
+    val fullActiveLyricSize = when (state.lyricFontScale) {
+        "紧凑" -> 20.sp
+        "较大" -> 27.sp
+        else -> 23.sp
+    }
+    val fullIdleLyricSize = when (state.lyricFontScale) {
+        "紧凑" -> 16.sp
+        "较大" -> 21.sp
+        else -> 18.sp
+    }
 
     Surface(
         modifier = Modifier
@@ -139,7 +157,7 @@ fun NowPlayingScreen(
                         enabled = track != null,
                         modifier = Modifier.testTag("now_playing_import_lyrics"),
                     ) {
-                        Icon(Icons.Rounded.Lyrics, contentDescription = "导入 LRC 歌词")
+                        Icon(Icons.Rounded.FileOpen, contentDescription = "导入 LRC 歌词")
                     }
                 }
             }
@@ -204,8 +222,8 @@ fun NowPlayingScreen(
                                     text = line.text,
                                     style = MaterialTheme.typography.titleLarge.copy(
                                         fontFamily = FontFamily.Serif,
-                                        fontSize = if (active) 23.sp else 18.sp,
-                                        lineHeight = if (active) 34.sp else 28.sp,
+                                        fontSize = if (active) fullActiveLyricSize else fullIdleLyricSize,
+                                        lineHeight = if (active) (fullActiveLyricSize.value + 11f).sp else (fullIdleLyricSize.value + 10f).sp,
                                     ),
                                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                     color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
@@ -335,7 +353,7 @@ fun NowPlayingScreen(
                                     val active = index == activeLineIndex
                                     Text(
                                         text = line.text,
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = previewLyricSize),
                                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                         color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                         textAlign = TextAlign.Center,

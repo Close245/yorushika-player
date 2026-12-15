@@ -30,6 +30,8 @@ interface PlayerRepository {
     fun savePortraitDefaultPage(value: String)
     fun loadLyricFontScale(): String
     fun saveLyricFontScale(value: String)
+    fun loadLastPlayback(): Pair<String?, Long>
+    fun saveLastPlayback(trackId: String?, positionMs: Long)
 }
 
 class InMemoryPlayerRepository(
@@ -45,6 +47,8 @@ class InMemoryPlayerRepository(
     private var rememberProgress = true
     private var portraitDefaultPage = "自动"
     private var lyricFontScale = "标准"
+    private var lastTrackId: String? = null
+    private var lastPositionMs: Long = 0L
 
     override fun loadTracks(): List<MediaTrack> = tracks.values.sortedBy { it.addedAtMs }
     override fun upsertTrack(track: MediaTrack) { tracks[track.id] = track }
@@ -68,6 +72,11 @@ class InMemoryPlayerRepository(
     override fun savePortraitDefaultPage(value: String) { portraitDefaultPage = value }
     override fun loadLyricFontScale(): String = lyricFontScale
     override fun saveLyricFontScale(value: String) { lyricFontScale = value }
+    override fun loadLastPlayback(): Pair<String?, Long> = lastTrackId to lastPositionMs
+    override fun saveLastPlayback(trackId: String?, positionMs: Long) {
+        lastTrackId = trackId
+        lastPositionMs = positionMs
+    }
 }
 
 class SqlitePlayerRepository(context: Context) :
@@ -251,4 +260,15 @@ class SqlitePlayerRepository(context: Context) :
     override fun loadLyricFontScale(): String = getPref("lyric_font_scale") ?: "标准"
 
     override fun saveLyricFontScale(value: String) = setPref("lyric_font_scale", value)
+
+    override fun loadLastPlayback(): Pair<String?, Long> {
+        val trackId = getPref("last_track_id")?.takeIf { it.isNotBlank() }
+        val pos = getPref("last_position_ms")?.toLongOrNull() ?: 0L
+        return trackId to pos.coerceAtLeast(0L)
+    }
+
+    override fun saveLastPlayback(trackId: String?, positionMs: Long) {
+        setPref("last_track_id", trackId.orEmpty())
+        setPref("last_position_ms", positionMs.coerceAtLeast(0L).toString())
+    }
 }
