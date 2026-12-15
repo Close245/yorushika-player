@@ -243,7 +243,8 @@ fun HomeScreen(
         item {
             Text(
                 text = "夜鹿作品选集",
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground,
             )
             Spacer(Modifier.height(10.dp))
             LazyRow(
@@ -268,10 +269,12 @@ fun HomeScreen(
                             Spacer(Modifier.height(8.dp))
                             Text(
                                 text = release.title,
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.80f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            Spacer(Modifier.height(2.dp))
                             Text(
                                 text = "${release.year} · ${release.tracks.size} 曲",
                                 style = MaterialTheme.typography.labelMedium,
@@ -286,7 +289,8 @@ fun HomeScreen(
         item {
             Text(
                 text = if (state.tracks.isEmpty()) "开始你的本地收藏" else "最近添加",
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground,
             )
         }
 

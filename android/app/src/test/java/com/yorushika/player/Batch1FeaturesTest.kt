@@ -3,9 +3,11 @@ package com.yorushika.player
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.yorushika.player.core.CatalogData
 import com.yorushika.player.core.LyricCardRenderer
@@ -169,5 +171,47 @@ class Batch1FeaturesTest {
         composeRule.onNodeWithTag("nav_catalog").performClick()
         composeRule.onNodeWithTag("catalog_cat_NBUNA").performClick()
         composeRule.onNodeWithText("月を歩いている").assertIsDisplayed()
+    }
+
+    @Test
+    fun uxFeedbackFixesWorkEndToEnd() {
+        // 1. English / Romaji track titles auto-match built-in catalog covers
+        assertEquals("creation", CatalogData.matchReleaseId("01 - Robber And Bouquet"))
+        assertEquals("elma", CatalogData.matchReleaseId("Rain with Cappuccino"))
+        assertEquals("plagiarism", CatalogData.matchReleaseId("Thoughtcrime"))
+
+        val controller = PlayerController(InMemoryPlayerRepository())
+        controller.importTracks(listOf("01 - Robber And Bouquet.flac" to "content://demo/robber"))
+        assertEquals("creation", controller.state.value.tracks.first().releaseId)
+
+        composeRule.setContent {
+            YorushikaApp(
+                controller = controller,
+                onRequestImportAudio = {},
+                onRequestImportLyrics = {},
+            )
+        }
+
+        // 2. Settings has no top-left back arrow
+        composeRule.onNodeWithTag("nav_settings").performClick()
+        composeRule.onNodeWithTag("screen_settings").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("返回").assertDoesNotExist()
+
+        // 3. Playlists bubble create dialog & delete confirmation dialog
+        composeRule.onNodeWithTag("nav_playlists").performClick()
+        composeRule.onNodeWithTag("playlist_create_button").performClick()
+        composeRule.onNodeWithTag("playlist_create_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("playlist_name_input").performTextInput("雨天咖啡馆")
+        composeRule.onNodeWithTag("playlist_confirm_create").performClick()
+
+        val createdId = controller.state.value.playlists.first().id
+        composeRule.onNodeWithTag("delete_playlist_$createdId").performClick()
+        composeRule.onNodeWithTag("playlist_delete_confirm_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("playlist_cancel_delete").performClick()
+        assertEquals(1, controller.state.value.playlists.size)
+
+        composeRule.onNodeWithTag("delete_playlist_$createdId").performClick()
+        composeRule.onNodeWithTag("playlist_confirm_delete").performClick()
+        assertTrue(controller.state.value.playlists.isEmpty())
     }
 }

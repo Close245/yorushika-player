@@ -316,7 +316,7 @@ class PlayerController(
 
     fun refreshLocalMetadata() {
         val refreshed = _state.value.tracks.map { track ->
-            val matched = track.releaseId ?: CatalogData.matchReleaseId(track.title)
+            val matched = track.releaseId ?: CatalogData.matchReleaseId(track.title, track.album)
             if (matched != track.releaseId) {
                 val updated = track.copy(releaseId = matched)
                 repository.upsertTrack(updated)

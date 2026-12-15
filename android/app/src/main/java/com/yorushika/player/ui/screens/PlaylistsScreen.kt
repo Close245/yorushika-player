@@ -1,8 +1,14 @@
 package com.yorushika.player.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
@@ -77,156 +84,267 @@ fun PlaylistsScreen(
     onRemoveFromPlaylist: (playlistId: String, trackId: String) -> Unit,
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
+    var pendingDeletePlaylist by remember { mutableStateOf<Playlist?>(null) }
     val selected = state.selectedPlaylistId?.let { id -> state.playlists.firstOrNull { it.id == id } }
 
-    if (selected != null) {
-        SpotifyPlaylistDetailView(
-            playlist = selected,
-            state = state,
-            onBack = { onSelectPlaylist(null) },
-            onDelete = { onDeletePlaylist(selected.id) },
-            onPlayTrack = onPlayTrack,
-            onToggleLike = onToggleLike,
-            onAddTrack = { trackId -> onAddTrackToPlaylist(selected.id, trackId) },
-            onRemoveFromPlaylist = { trackId -> onRemoveFromPlaylist(selected.id, trackId) },
-        )
-        return
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 18.dp, vertical = 16.dp)
-            .testTag("screen_playlists"),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text("个人歌单", style = MaterialTheme.typography.headlineMedium)
-            Button(
-                onClick = { showCreateDialog = true },
-                modifier = Modifier.testTag("playlist_create_button"),
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = null)
-                Spacer(Modifier.width(4.dp))
-                Text("新建歌单")
-            }
-        }
-
-        Spacer(Modifier.height(14.dp))
-
-        if (showCreateDialog) {
-            var name by remember { mutableStateOf("") }
-            var description by remember { mutableStateOf("") }
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 2.dp,
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (selected != null) {
+            SpotifyPlaylistDetailView(
+                playlist = selected,
+                state = state,
+                onBack = { onSelectPlaylist(null) },
+                onDelete = { pendingDeletePlaylist = selected },
+                onPlayTrack = onPlayTrack,
+                onToggleLike = onToggleLike,
+                onAddTrack = { trackId -> onAddTrackToPlaylist(selected.id, trackId) },
+                onRemoveFromPlaylist = { trackId -> onRemoveFromPlaylist(selected.id, trackId) },
+            )
+        } else {
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp),
+                    .fillMaxSize()
+                    .padding(horizontal = 18.dp, vertical = 16.dp)
+                    .testTag("screen_playlists"),
             ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text("新建歌单", style = MaterialTheme.typography.titleMedium)
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        label = { Text("歌单名称") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("playlist_name_input"),
+                    Text(
+                        text = "个人歌单",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
                     )
-                    OutlinedTextField(
-                        value = description,
-                        onValueChange = { description = it },
-                        label = { Text("简介（可选）") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
+                    Button(
+                        onClick = { showCreateDialog = true },
+                        modifier = Modifier.testTag("playlist_create_button"),
                     ) {
-                        TextButton(onClick = { showCreateDialog = false }) { Text("取消") }
-                        Spacer(Modifier.width(8.dp))
-                        Button(
-                            onClick = {
-                                if (name.isNotBlank()) {
-                                    onCreatePlaylist(name, description)
-                                    showCreateDialog = false
+                        Icon(Icons.Rounded.Add, contentDescription = null)
+                        Spacer(Modifier.width(4.dp))
+                        Text("新建歌单")
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+
+                if (state.playlists.isEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(20.dp)) {
+                            Text(
+                                "还没有个人歌单",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "点击右上角「新建歌单」，将本地收藏按心情或季节整理。",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(bottom = 16.dp),
+                    ) {
+                        items(state.playlists, key = { it.id }) { playlist ->
+                            val tracks = playlist.trackIds.mapNotNull { id -> state.tracks.firstOrNull { it.id == id } }
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { onSelectPlaylist(playlist.id) }
+                                    .testTag("playlist_item_${playlist.id}"),
+                                color = MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(14.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    PlaylistCoverMosaic(
+                                        tracks = tracks,
+                                        modifier = Modifier.size(56.dp),
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = playlist.name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = "${playlist.trackIds.size} 首歌曲" + if (playlist.description.isNotBlank()) " · ${playlist.description}" else "",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { pendingDeletePlaylist = playlist },
+                                        modifier = Modifier.testTag("delete_playlist_${playlist.id}"),
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.DeleteOutline,
+                                            contentDescription = "删除歌单",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
-                            },
-                            modifier = Modifier.testTag("playlist_confirm_create"),
-                        ) {
-                            Text("创建")
+                            }
                         }
                     }
                 }
             }
         }
 
-        if (state.playlists.isEmpty()) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.fillMaxWidth(),
+        // Floating bubble dialog for creating a new playlist (name only)
+        AnimatedVisibility(
+            visible = showCreateDialog,
+            enter = fadeIn() + scaleIn(initialScale = 0.94f),
+            exit = fadeOut() + scaleOut(targetScale = 0.94f),
+        ) {
+            var name by remember { mutableStateOf("") }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.42f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { showCreateDialog = false }
+                    .testTag("playlist_create_dialog"),
+                contentAlignment = Alignment.Center,
             ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Text("还没有个人歌单", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "点击右上角「新建歌单」，将本地收藏按心情或季节整理。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.background,
+                    tonalElevation = 6.dp,
+                    shadowElevation = 10.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 28.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) {},
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = "新建歌单",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = { name = it },
+                            label = { Text("输入歌单名") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("playlist_name_input"),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            TextButton(onClick = { showCreateDialog = false }) { Text("取消") }
+                            Spacer(Modifier.width(8.dp))
+                            Button(
+                                onClick = {
+                                    if (name.isNotBlank()) {
+                                        onCreatePlaylist(name, "")
+                                        showCreateDialog = false
+                                    }
+                                },
+                                modifier = Modifier.testTag("playlist_confirm_create"),
+                            ) {
+                                Text("创建")
+                            }
+                        }
+                    }
                 }
             }
-        } else {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 16.dp),
-            ) {
-                items(state.playlists, key = { it.id }) { playlist ->
-                    val tracks = playlist.trackIds.mapNotNull { id -> state.tracks.firstOrNull { it.id == id } }
+        }
+
+        // Confirmation bubble dialog before deleting a playlist
+        val targetDelete = pendingDeletePlaylist
+        AnimatedVisibility(
+            visible = targetDelete != null,
+            enter = fadeIn() + scaleIn(initialScale = 0.94f),
+            exit = fadeOut() + scaleOut(targetScale = 0.94f),
+        ) {
+            if (targetDelete != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.42f))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { pendingDeletePlaylist = null }
+                        .testTag("playlist_delete_confirm_dialog"),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.background,
+                        tonalElevation = 6.dp,
+                        shadowElevation = 10.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { onSelectPlaylist(playlist.id) }
-                            .testTag("playlist_item_${playlist.id}"),
-                        color = MaterialTheme.colorScheme.surface,
-                        shape = RoundedCornerShape(14.dp),
+                            .padding(horizontal = 28.dp)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) {},
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        Column(
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            PlaylistCoverMosaic(
-                                tracks = tracks,
-                                modifier = Modifier.size(56.dp),
+                            Text(
+                                text = "确认删除歌单？",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onBackground,
                             )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(playlist.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    text = "${playlist.trackIds.size} 首歌曲" + if (playlist.description.isNotBlank()) " · ${playlist.description}" else "",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            IconButton(
-                                onClick = { onDeletePlaylist(playlist.id) },
-                                modifier = Modifier.testTag("delete_playlist_${playlist.id}"),
+                            Text(
+                                text = "将删除歌单「${targetDelete.name}」，此操作无法撤销（不会删除本地音频文件）。",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
                             ) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "删除歌单")
+                                TextButton(
+                                    onClick = { pendingDeletePlaylist = null },
+                                    modifier = Modifier.testTag("playlist_cancel_delete"),
+                                ) {
+                                    Text("取消")
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Button(
+                                    onClick = {
+                                        onDeletePlaylist(targetDelete.id)
+                                        pendingDeletePlaylist = null
+                                    },
+                                    modifier = Modifier.testTag("playlist_confirm_delete"),
+                                ) {
+                                    Text("确认删除")
+                                }
                             }
                         }
                     }

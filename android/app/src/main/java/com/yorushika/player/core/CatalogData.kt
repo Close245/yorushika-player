@@ -176,11 +176,85 @@ object CatalogData {
         return releases.filter { it.category == category }
     }
 
-    fun matchReleaseId(trackTitle: String): String? {
-        val normalized = trackTitle.lowercase()
+    private val englishAndRomajiAliases: Map<String, List<String>> = mapOf(
+        "second-person" to listOf(
+            "nininshou", "second person", "sunny", "haru", "taiyou", "sun",
+            "martian", "kaseijin", "shura", "aporia", "rubato", "forget it", "wasurete kudasai",
+            "hebi", "snake", "moonbath", "gekkouyoku", "post spring",
+        ),
+        "magic-lantern" to listOf(
+            "gentou", "magic lantern", "algernon", "sayuumou", "left-right confusion", "left right confusion",
+            "matasaburo", "451", "bremen", "chinokate", "howl at the moon", "tsuki ni hoeru",
+            "old man and the sea", "roujin to umi", "snow country", "yukiguni", "miyako ochi",
+            "pas de deux", "summer portrait", "natsu no shouzou",
+        ),
+        "creation" to listOf(
+            "sousaku", "creation", "robber and bouquet", "goutou to hanataba",
+            "spring thief", "haru dorobou", "eat the wind", "kaze wo hamu",
+            "liar moon", "usotsuki", "hollow moon",
+        ),
+        "plagiarism" to listOf(
+            "tousaku", "plagiarism", "thoughtcrime", "shisouhan",
+            "ghost in a flower", "hana ni bourei", "night journey", "yakou",
+            "prostitution", "haru hisagi", "bomber", "bakudanma", "replicant",
+            "flower and badger game", "hanamotase", "escape", "toubou", "burglar", "hirutonbi",
+        ),
+        "elma" to listOf(
+            "elma", "rain with cappuccino", "ame to cappuccino", "nautilus",
+            "hole in the heart", "kokoro ni ana ga aita", "amy", "eimii",
+            "train window", "shasou", "only sorrow", "yuu ichijou", "walk", "aruku",
+            "dance of you", "kami-sama no dance", "after the rain", "ame haruru",
+            "church in the forest", "mori no kyoukai", "voice", "koe",
+        ),
+        "dakara-boku-wa" to listOf(
+            "dakara boku wa", "that's why i gave up on music", "thats why i gave up on music",
+            "deep indigo", "ai nijou", "parade", "august, a certain, moonlight",
+            "hachigatsu", "poetry and coffee", "utakaki to coffee", "dance", "odorouze",
+            "may from the emerald green window", "june i write about the town after the rain",
+        ),
+        "makeinu" to listOf(
+            "makeinu", "a loser doesn't need an encore", "loser doesn't need an encore",
+            "just a sunny day for you", "tada kimi ni hare", "hitchcock",
+            "hibernation", "toumin", "semi-transparent boy", "juntoumei shounen",
+            "summer, bus stop, waiting for you",
+        ),
+        "natsukusa" to listOf(
+            "natsukusa", "the summer grass is getting in my way",
+            "say it", "itte", "clouds and the ghost", "kumo to yuurei",
+            "fireworks beneath my shoes", "kutsu no hanabi", "cattleya",
+            "bloom in that summer", "ano natsu ni sake",
+        ),
+        "tsuki-wo-aruiteiru" to listOf(
+            "tsuki wo aruiteiru", "walking on the moon", "shirayuki", "rapunzel",
+            "hanafurashi", "kaguya", "lula", "merry",
+        ),
+        "hana-to-mizuame" to listOf(
+            "hana to mizuame", "umiyuri kaiteitan", "tale of the deep-sea lily",
+            "toumei elegy", "yoake to hotaru", "dawn and fireflies", "meryuu",
+        ),
+    )
+
+    fun matchReleaseId(trackTitle: String, album: String = ""): String? {
+        val normalizedTitle = trackTitle.lowercase().replace('_', ' ').replace('-', ' ')
+        val normalizedAlbum = album.lowercase().replace('_', ' ').replace('-', ' ')
+        val combined = "$normalizedTitle $normalizedAlbum".trim()
+
+        // 1. Direct match against album titles / romaji and Japanese track titles
         for (release in releases) {
-            if (release.tracks.any { candidate -> normalized.contains(candidate.lowercase()) }) {
+            if (normalizedAlbum.isNotEmpty() &&
+                (normalizedAlbum.contains(release.title.lowercase()) || normalizedAlbum.contains(release.romaji.lowercase()))
+            ) {
                 return release.id
+            }
+            if (release.tracks.any { candidate -> normalizedTitle.contains(candidate.lowercase()) }) {
+                return release.id
+            }
+        }
+
+        // 2. English / Romaji alias match (handles files like "01 - Robber And Bouquet")
+        for ((releaseId, aliases) in englishAndRomajiAliases) {
+            if (aliases.any { alias -> combined.contains(alias) }) {
+                return releaseId
             }
         }
         return null

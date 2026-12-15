@@ -1,5 +1,6 @@
 package com.yorushika.player.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -91,6 +92,9 @@ fun NowPlayingScreen(
     } ?: -1
     var fullScreenLyrics by remember(state.portraitDefaultPage) {
         mutableStateOf(state.portraitDefaultPage == "歌词")
+    }
+    BackHandler(enabled = fullScreenLyrics) {
+        fullScreenLyrics = false
     }
     val previewLyricSize = when (state.lyricFontScale) {
         "紧凑" -> 13.sp
