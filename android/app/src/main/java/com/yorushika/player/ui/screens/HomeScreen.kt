@@ -149,62 +149,89 @@ fun HomeScreen(
         }
 
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { onOpenSecondary(SecondaryDestination.STORY) }
-                        .testTag("home_open_story"),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surface,
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text(strings.storyTimeline, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                        Text(
-                            "${state.unlockedChapterIds.size} 篇",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onOpenSecondary(SecondaryDestination.STORY) }
+                            .testTag("home_open_story"),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text(strings.storyTimeline, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                            Text(
+                                "${state.unlockedChapterIds.size} 篇",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onOpenSecondary(SecondaryDestination.GALLERY) }
+                            .testTag("home_open_gallery"),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text(strings.galleryTitle, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                            Text(
+                                "${state.galleryItems.size} 张",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     }
                 }
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { onOpenSecondary(SecondaryDestination.GALLERY) }
-                        .testTag("home_open_gallery"),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surface,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text(strings.galleryTitle, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                        Text(
-                            "${state.galleryItems.size} 张",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onOpenSecondary(SecondaryDestination.MV) }
+                            .testTag("home_open_mv"),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text(strings.mvLibrary, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                            Text(
+                                "${state.mvItems.size} 部",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     }
-                }
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { onOpenSecondary(SecondaryDestination.MV) }
-                        .testTag("home_open_mv"),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text(strings.mvLibrary, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                        Text(
-                            "${state.mvItems.size} 部",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onOpenSecondary(SecondaryDestination.ONLINE) }
+                            .testTag("home_open_online"),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text("在线三平台", style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                            Text(
+                                state.sourcePriority.joinToString("·") { it.shortLabel },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }

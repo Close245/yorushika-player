@@ -23,6 +23,7 @@ import com.yorushika.player.core.MediaTrack
 import com.yorushika.player.ui.theme.coverDrawableForKey
 import java.io.File
 import java.io.FileOutputStream
+import com.yorushika.player.data.AndroidKeystoreCredentialStore
 import com.yorushika.player.data.SqlitePlayerRepository
 import com.yorushika.player.playback.PlaybackEngine
 import com.yorushika.player.playback.PlayerController
@@ -108,7 +109,12 @@ class MainActivity : ComponentActivity() {
                 mediaController?.seekTo(positionMs)
             }
         }
-        playerController = PlayerController(repository, engine)
+        val credentialStore = AndroidKeystoreCredentialStore(this)
+        playerController = PlayerController(
+            repository = repository,
+            engine = engine,
+            credentialStore = credentialStore,
+        )
 
         val token = SessionToken(this, ComponentName(this, YorushikaPlaybackService::class.java))
         val future = MediaController.Builder(this, token).buildAsync()

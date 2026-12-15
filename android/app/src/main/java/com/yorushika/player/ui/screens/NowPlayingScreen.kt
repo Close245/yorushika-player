@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SwapHoriz
 import com.yorushika.player.core.OnlineLyricCandidate
 import com.yorushika.player.ui.components.PlaybackSceneBackdrop
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -89,6 +90,7 @@ fun NowPlayingScreen(
     onExportLyricCard: (List<String>) -> Unit = {},
     onCyclePlaybackScene: () -> Unit = {},
     onOpenLinkedMv: (String) -> Unit = {},
+    onSwitchOnlineSource: () -> Unit = {},
 ) {
     val track = state.currentTrack
     val linkedMv = track?.let { t -> state.mvItems.firstOrNull { it.linkedTrackId == t.id } }
@@ -168,6 +170,18 @@ fun NowPlayingScreen(
                         }
                     }
                     Row {
+                        if (state.activeOnlinePlatform != null) {
+                            IconButton(
+                                onClick = onSwitchOnlineSource,
+                                modifier = Modifier.testTag("now_playing_switch_source"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SwapHoriz,
+                                    contentDescription = "切源 (${state.activeOnlinePlatform.shortLabel})",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
                         if (linkedMv != null) {
                             IconButton(
                                 onClick = { onOpenLinkedMv(linkedMv.id) },

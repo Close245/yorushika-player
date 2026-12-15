@@ -12,6 +12,9 @@ import com.yorushika.player.core.LyricsParser
 import com.yorushika.player.core.MediaTrack
 import com.yorushika.player.core.MvItem
 import com.yorushika.player.core.OnlineLyricCandidate
+import com.yorushika.player.core.OnlinePlatform
+import com.yorushika.player.core.OnlinePlaylistSummary
+import com.yorushika.player.core.OnlineTrack
 import com.yorushika.player.core.PlaybackMode
 import com.yorushika.player.core.PlaybackScene
 import com.yorushika.player.core.PlayerUiState
@@ -20,9 +23,14 @@ import com.yorushika.player.core.ReleaseCategory
 import com.yorushika.player.core.SecondaryDestination
 import com.yorushika.player.core.StoryData
 import com.yorushika.player.core.ThemePreset
+import com.yorushika.player.data.InMemoryCredentialStore
 import com.yorushika.player.data.PlayerRepository
+import com.yorushika.player.data.SecureCredentialStore
 import com.yorushika.player.online.LrclibOnlineLyricsService
+import com.yorushika.player.online.MultiPlatformOnlineMusicService
 import com.yorushika.player.online.OnlineLyricsService
+import com.yorushika.player.online.OnlineMusicService
+import com.yorushika.player.online.SourceRouting
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,6 +53,8 @@ class PlayerController(
     private val repository: PlayerRepository,
     private val engine: PlaybackEngine = NoOpPlaybackEngine,
     private val onlineLyricsService: OnlineLyricsService = LrclibOnlineLyricsService(),
+    private val credentialStore: SecureCredentialStore = InMemoryCredentialStore(),
+    private val onlineMusicService: OnlineMusicService = MultiPlatformOnlineMusicService(credentialStore),
 ) {
     private val _state = MutableStateFlow(buildInitialState())
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
@@ -72,6 +82,9 @@ class PlayerController(
             playbackScene = repository.loadPlaybackScene(),
             catalogViewMode = repository.loadCatalogViewMode(),
             mvItems = repository.loadMvItems(),
+            sourcePriority = SourceRouting.normalizeOrder(repository.loadSourcePriority()),
+            respectUserSourceOrder = repository.loadRespectUserSourceOrder(),
+            onlineAccounts = credentialStore.loadAccountStates(),
             playbackMode = repository.loadPlaybackMode(),
             rememberProgress = rememberProgress,
             portraitDefaultPage = repository.loadPortraitDefaultPage(),
@@ -566,4 +579,172 @@ class PlayerController(
     }
 
     fun loadLyricsForTrack(trackId: String): LyricsData? = repository.loadLyrics(trackId)
+
+    // --- Batch 3: 3-platform online search, playlists, credentials & multi-source failover ---
+
+    fun selectOnlinePlatform(platform: OnlinePlatform) {
+        _state.update { it.copy(onlineActivePlatform = platform) }
+    }
+
+    fun updateOnlineQuery(query: String) {
+        _state.update { it.copy(onlineQuery = query) }
+    }
+
+    fun moveSourcePriority(platform: OnlinePlatform, delta: Int) {
+        val next = SourceRouting.moveOrder(_state.value.sourcePriority, platform, delta)
+        repository.saveSourcePriority(next)
+        _state.update { it.copy(sourcePriority = next, statusMessage = "音源顺位：${next.joinToString(" → ") { p -> p.shortLabel }}") }
+    }
+
+    fun toggleRespectUserSourceOrder(respect: Boolean) {
+        repository.saveRespectUserSourceOrder(respect)
+        _state.update { it.copy(respectUserSourceOrder = respect) }
+    }
+
+    fun saveOnlineCredential(platform: OnlinePlatform, cookie: String, nickname: String, customApiBaseUrl: String) {
+        credentialStore.saveCredential(platform, cookie, nickname, customApiBaseUrl)
+        _state.update {
+            it.copy(
+                onlineAccounts = credentialStore.loadAccountStates(),
+                statusMessage = "${platform.label} 凭据已加密保存",
+            )
+        }
+    }
+
+    fun clearOnlineCredential(platform: OnlinePlatform) {
+        credentialStore.clearCredential(platform)
+        _state.update {
+            it.copy(
+                onlineAccounts = credentialStore.loadAccountStates(),
+                statusMessage = "已清除 ${platform.label} 凭据",
+            )
+        }
+    }
+
+    fun searchOnlineTracks(queryOverride: String? = null) {
+        val query = (queryOverride ?: _state.value.onlineQuery).trim()
+        if (query.isEmpty()) return
+        val platform = _state.value.onlineActivePlatform
+        _state.update { it.copy(onlineQuery = query, onlineLoading = true) }
+        val results = runCatching { onlineMusicService.searchTracks(platform, query) }.getOrDefault(emptyList())
+        _state.update {
+            it.copy(
+                onlineLoading = false,
+                onlineSearchResults = results,
+                statusMessage = if (results.isEmpty()) "${platform.shortLabel}未找到「$query」" else "${platform.shortLabel}找到 ${results.size} 首曲目",
+            )
+        }
+    }
+
+    fun fetchOnlinePlaylist(playlistId: String) {
+        val cleanId = playlistId.trim()
+        if (cleanId.isEmpty()) return
+        val platform = _state.value.onlineActivePlatform
+        _state.update { it.copy(onlineLoading = true) }
+        val summary = runCatching { onlineMusicService.fetchPlaylist(platform, cleanId) }.getOrNull()
+        _state.update { current ->
+            if (summary == null) {
+                current.copy(onlineLoading = false, statusMessage = "未读取到${platform.shortLabel}歌单 #$cleanId")
+            } else {
+                val merged = listOf(summary) + current.onlinePlaylists.filterNot { it.id == summary.id }
+                current.copy(
+                    onlineLoading = false,
+                    onlinePlaylists = merged,
+                    statusMessage = "已加载在线歌单「${summary.name}」(${summary.tracks.size} 首)",
+                )
+            }
+        }
+    }
+
+    fun importOnlinePlaylistToLocal(summary: OnlinePlaylistSummary) {
+        val addedTrackIds = mutableListOf<String>()
+        for (online in summary.tracks) {
+            val localTrack = MediaTrack(
+                id = online.id,
+                title = online.title,
+                artist = online.artist,
+                album = online.album,
+                uri = online.streamUrl.ifBlank { "online://${online.platform.name.lowercase()}/${online.remoteId}" },
+                durationMs = online.durationMs,
+                releaseId = CatalogData.matchReleaseId(online.title, online.album),
+            )
+            repository.upsertTrack(localTrack)
+            addedTrackIds += localTrack.id
+        }
+        val playlist = Playlist(
+            id = UUID.randomUUID().toString(),
+            name = "${summary.name} (${summary.platform.shortLabel})",
+            description = "导入自${summary.platform.label}",
+            trackIds = addedTrackIds,
+        )
+        repository.upsertPlaylist(playlist)
+        _state.update {
+            it.copy(
+                tracks = repository.loadTracks(),
+                playlists = repository.loadPlaylists(),
+                statusMessage = "已导入歌单「${summary.name}」到本地 (${addedTrackIds.size} 首)",
+            )
+        }
+    }
+
+    fun playOnlineTrackWithFailover(track: OnlineTrack, excludePlatforms: Set<OnlinePlatform> = emptySet()) {
+        val current = _state.value
+        val resolution = MultiPlatformOnlineMusicService.resolveWithFailover(
+            service = onlineMusicService,
+            track = track,
+            accounts = current.onlineAccounts,
+            preferredOrder = current.sourcePriority,
+            respectUserOrder = current.respectUserSourceOrder,
+            excludePlatforms = excludePlatforms,
+        )
+        if (resolution == null) {
+            _state.update { it.copy(statusMessage = "三平台均暂不可播，请检查账号凭据或自定义 API") }
+            return
+        }
+        val resolved = resolution.track
+        val mediaTrack = MediaTrack(
+            id = resolved.id,
+            title = resolved.title,
+            artist = resolved.artist,
+            album = resolved.album,
+            uri = resolution.streamUrl,
+            durationMs = resolved.durationMs,
+            releaseId = CatalogData.matchReleaseId(resolved.title, resolved.album),
+        )
+        repository.upsertTrack(mediaTrack)
+        val refreshed = repository.loadTracks()
+        engine.loadAndPlay(mediaTrack)
+        val notice = if (resolution.fallbackFrom != null) {
+            "${resolution.fallbackFrom.shortLabel}受限，已自动切源至 ${resolution.resolvedPlatform.shortLabel}"
+        } else {
+            "正在通过 ${resolution.resolvedPlatform.shortLabel} 播放《${resolved.title}》"
+        }
+        _state.update {
+            it.copy(
+                tracks = refreshed,
+                currentTrackId = mediaTrack.id,
+                queueIds = refreshed.map { t -> t.id },
+                isPlaying = true,
+                positionMs = 0L,
+                durationMs = mediaTrack.durationMs,
+                activeOnlinePlatform = resolution.resolvedPlatform,
+                statusMessage = notice,
+            )
+        }
+    }
+
+    fun switchCurrentTrackSource() {
+        val track = _state.value.currentTrack ?: return
+        val currentPlatform = _state.value.activeOnlinePlatform ?: OnlinePlatform.NETEASE
+        val onlineStub = OnlineTrack(
+            id = track.id,
+            platform = currentPlatform,
+            remoteId = track.id.substringAfter(':', track.id),
+            title = track.title,
+            artist = track.artist,
+            album = track.album,
+            durationMs = track.durationMs,
+        )
+        playOnlineTrackWithFailover(onlineStub, excludePlatforms = setOf(currentPlatform))
+    }
 }

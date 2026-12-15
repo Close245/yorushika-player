@@ -44,7 +44,52 @@ enum class SecondaryDestination {
     GALLERY,
     BOOKMARKS,
     MV,
+    ONLINE,
 }
+
+enum class OnlinePlatform(val label: String, val shortLabel: String) {
+    NETEASE("网易云音乐", "网易云"),
+    QQ("QQ 音乐", "QQ"),
+    KUGOU("酷狗音乐", "酷狗"),
+}
+
+data class OnlineAccountState(
+    val platform: OnlinePlatform,
+    val connected: Boolean = false,
+    val nickname: String = "",
+    val customApiBaseUrl: String = "",
+    val hasMemberHint: Boolean = false,
+)
+
+data class OnlineTrack(
+    val id: String,
+    val platform: OnlinePlatform,
+    val remoteId: String,
+    val title: String,
+    val artist: String,
+    val album: String = "",
+    val durationMs: Long = 240_000L,
+    val streamUrl: String = "",
+    val coverUrl: String = "",
+    val feeLimited: Boolean = false,
+)
+
+data class OnlinePlaylistSummary(
+    val id: String,
+    val platform: OnlinePlatform,
+    val remoteId: String,
+    val name: String,
+    val creator: String = "",
+    val trackCount: Int = 0,
+    val tracks: List<OnlineTrack> = emptyList(),
+)
+
+data class OnlinePlaybackResolution(
+    val track: OnlineTrack,
+    val resolvedPlatform: OnlinePlatform,
+    val streamUrl: String,
+    val fallbackFrom: OnlinePlatform? = null,
+)
 
 enum class AppLanguage(val label: String) {
     ZH_CN("简体中文"),
@@ -189,6 +234,15 @@ data class PlayerUiState(
     val catalogViewMode: CatalogViewMode = CatalogViewMode.LIST,
     val mvItems: List<MvItem> = emptyList(),
     val activeMvId: String? = null,
+    val sourcePriority: List<OnlinePlatform> = listOf(OnlinePlatform.NETEASE, OnlinePlatform.QQ, OnlinePlatform.KUGOU),
+    val respectUserSourceOrder: Boolean = true,
+    val onlineAccounts: Map<OnlinePlatform, OnlineAccountState> = OnlinePlatform.entries.associateWith { OnlineAccountState(it) },
+    val onlineActivePlatform: OnlinePlatform = OnlinePlatform.NETEASE,
+    val onlineQuery: String = "",
+    val onlineSearchResults: List<OnlineTrack> = emptyList(),
+    val onlinePlaylists: List<OnlinePlaylistSummary> = emptyList(),
+    val onlineLoading: Boolean = false,
+    val activeOnlinePlatform: OnlinePlatform? = null,
     val rememberProgress: Boolean = true,
     val sleepTimerMinutes: Int = 0,
     val portraitDefaultPage: String = "自动",

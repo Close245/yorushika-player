@@ -50,6 +50,7 @@ import com.yorushika.player.ui.screens.HomeScreen
 import com.yorushika.player.ui.screens.LibraryScreen
 import com.yorushika.player.ui.screens.MvScreen
 import com.yorushika.player.ui.screens.NowPlayingScreen
+import com.yorushika.player.ui.screens.OnlineScreen
 import com.yorushika.player.ui.screens.PlaylistsScreen
 import com.yorushika.player.ui.screens.SettingsScreen
 import com.yorushika.player.ui.screens.StoryScreen
@@ -195,6 +196,20 @@ fun YorushikaApp(
                                 onLinkTrack = controller::linkMvToTrack,
                                 loadLyricsForTrack = controller::loadLyricsForTrack,
                             )
+                            SecondaryDestination.ONLINE -> OnlineScreen(
+                                state = state,
+                                onBack = { controller.openSecondary(null) },
+                                onSelectPlatform = controller::selectOnlinePlatform,
+                                onQueryChange = controller::updateOnlineQuery,
+                                onSearch = { controller.searchOnlineTracks() },
+                                onFetchPlaylist = controller::fetchOnlinePlaylist,
+                                onImportPlaylistToLocal = controller::importOnlinePlaylistToLocal,
+                                onPlayTrackWithFailover = { controller.playOnlineTrackWithFailover(it) },
+                                onMovePriority = controller::moveSourcePriority,
+                                onToggleRespectOrder = controller::toggleRespectUserSourceOrder,
+                                onSaveCredential = controller::saveOnlineCredential,
+                                onClearCredential = controller::clearOnlineCredential,
+                            )
                             null -> when (tab) {
                                 AppTab.HOME -> HomeScreen(
                                     state = state,
@@ -288,6 +303,7 @@ fun YorushikaApp(
                             controller.selectActiveMv(mvId)
                             controller.openSecondary(SecondaryDestination.MV)
                         },
+                        onSwitchOnlineSource = controller::switchCurrentTrackSource,
                     )
                 }
             }

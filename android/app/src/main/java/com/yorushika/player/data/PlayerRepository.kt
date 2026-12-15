@@ -12,6 +12,7 @@ import com.yorushika.player.core.LyricsData
 import com.yorushika.player.core.LyricsParser
 import com.yorushika.player.core.MediaTrack
 import com.yorushika.player.core.MvItem
+import com.yorushika.player.core.OnlinePlatform
 import com.yorushika.player.core.PlaybackMode
 import com.yorushika.player.core.PlaybackScene
 import com.yorushika.player.core.Playlist
@@ -58,6 +59,10 @@ interface PlayerRepository {
     fun savePlaybackScene(scene: PlaybackScene)
     fun loadCatalogViewMode(): CatalogViewMode
     fun saveCatalogViewMode(mode: CatalogViewMode)
+    fun loadSourcePriority(): List<OnlinePlatform>
+    fun saveSourcePriority(order: List<OnlinePlatform>)
+    fun loadRespectUserSourceOrder(): Boolean
+    fun saveRespectUserSourceOrder(respect: Boolean)
 }
 
 class InMemoryPlayerRepository(
@@ -79,6 +84,8 @@ class InMemoryPlayerRepository(
     private var themeEffectsEnabled = true
     private var playbackScene = PlaybackScene.RAIN
     private var catalogViewMode = CatalogViewMode.LIST
+    private var sourcePriority = listOf(OnlinePlatform.NETEASE, OnlinePlatform.QQ, OnlinePlatform.KUGOU)
+    private var respectUserSourceOrder = true
     private var mode = PlaybackMode.REPEAT_ALL
     private var rememberProgress = true
     private var portraitDefaultPage = "自动"
@@ -132,6 +139,10 @@ class InMemoryPlayerRepository(
     override fun savePlaybackScene(scene: PlaybackScene) { playbackScene = scene }
     override fun loadCatalogViewMode(): CatalogViewMode = catalogViewMode
     override fun saveCatalogViewMode(mode: CatalogViewMode) { catalogViewMode = mode }
+    override fun loadSourcePriority(): List<OnlinePlatform> = sourcePriority
+    override fun saveSourcePriority(order: List<OnlinePlatform>) { sourcePriority = order }
+    override fun loadRespectUserSourceOrder(): Boolean = respectUserSourceOrder
+    override fun saveRespectUserSourceOrder(respect: Boolean) { respectUserSourceOrder = respect }
 }
 
 class SqlitePlayerRepository(context: Context) :
@@ -546,4 +557,22 @@ class SqlitePlayerRepository(context: Context) :
         getPref("catalog_view_mode")?.let { runCatching { CatalogViewMode.valueOf(it) }.getOrNull() } ?: CatalogViewMode.LIST
 
     override fun saveCatalogViewMode(mode: CatalogViewMode) = setPref("catalog_view_mode", mode.name)
+
+    override fun loadSourcePriority(): List<OnlinePlatform> {
+        val raw = getPref("source_priority") ?: return listOf(OnlinePlatform.NETEASE, OnlinePlatform.QQ, OnlinePlatform.KUGOU)
+        val parsed = raw.split(",").mapNotNull { runCatching { OnlinePlatform.valueOf(it.trim()) }.getOrNull() }
+        val result = parsed.toMutableList()
+        OnlinePlatform.entries.forEach { if (it !in result) result += it }
+        return result
+    }
+
+    override fun saveSourcePriority(order: List<OnlinePlatform>) {
+        setPref("source_priority", order.joinToString(",") { it.name })
+    }
+
+    override fun loadRespectUserSourceOrder(): Boolean =
+        getPref("respect_user_source_order")?.toBooleanStrictOrNull() ?: true
+
+    override fun saveRespectUserSourceOrder(respect: Boolean) =
+        setPref("respect_user_source_order", respect.toString())
 }
