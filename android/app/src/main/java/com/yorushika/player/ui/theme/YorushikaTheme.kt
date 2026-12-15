@@ -14,6 +14,24 @@ import androidx.compose.ui.unit.sp
 import com.yorushika.player.R
 import com.yorushika.player.core.ThemePreset
 
+private val RainCappuccinoColors = lightColorScheme(
+    primary = Color(0xFF7B4B2A),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFE7DCD3),
+    onPrimaryContainer = Color(0xFF3E2312),
+    secondary = Color(0xFF4F6B72),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFD6E4E3),
+    onSecondaryContainer = Color(0xFF223338),
+    background = Color(0xFFF4EFE6),
+    onBackground = Color(0xFF2C3437),
+    surface = Color(0xFFE3ECEB),
+    onSurface = Color(0xFF2C3437),
+    surfaceVariant = Color(0xFFD9E4E2),
+    onSurfaceVariant = Color(0xFF5D6A6D),
+    outline = Color(0xFFC5D3D1),
+)
+
 private val PaperLightColors = lightColorScheme(
     primary = Color(0xFF356D8B),
     onPrimary = Color(0xFFFFFFFF),
@@ -115,6 +133,7 @@ fun YorushikaTheme(
     content: @Composable () -> Unit,
 ) {
     val colors = when (preset) {
+        ThemePreset.RAIN_CAPPUCCINO -> RainCappuccinoColors
         ThemePreset.PAPER_LIGHT -> PaperLightColors
         ThemePreset.MOONLIGHT_DARK -> MoonlightDarkColors
         ThemePreset.SAKURA_SPRING -> SakuraSpringColors

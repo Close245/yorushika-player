@@ -38,6 +38,9 @@ class PlayerController(
             playlists = repository.loadPlaylists(),
             themePreset = repository.loadThemePreset(),
             playbackMode = repository.loadPlaybackMode(),
+            rememberProgress = repository.loadRememberProgress(),
+            portraitDefaultPage = repository.loadPortraitDefaultPage(),
+            lyricFontScale = repository.loadLyricFontScale(),
         ),
     )
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
@@ -207,6 +210,56 @@ class PlayerController(
     fun setThemePreset(preset: ThemePreset) {
         repository.saveThemePreset(preset)
         _state.update { it.copy(themePreset = preset) }
+    }
+
+    fun toggleRememberProgress(enabled: Boolean) {
+        repository.saveRememberProgress(enabled)
+        _state.update { it.copy(rememberProgress = enabled) }
+    }
+
+    fun cycleSleepTimer() {
+        val options = listOf(0, 15, 30, 45, 60)
+        val current = _state.value.sleepTimerMinutes
+        val next = options[(options.indexOf(current).coerceAtLeast(0) + 1) % options.size]
+        _state.update {
+            it.copy(
+                sleepTimerMinutes = next,
+                statusMessage = if (next == 0) "睡眠定时已关闭" else "睡眠定时：$next 分钟后停止",
+            )
+        }
+    }
+
+    fun cyclePortraitDefaultPage() {
+        val options = listOf("自动", "封面", "歌词")
+        val next = options[(options.indexOf(_state.value.portraitDefaultPage).coerceAtLeast(0) + 1) % options.size]
+        repository.savePortraitDefaultPage(next)
+        _state.update { it.copy(portraitDefaultPage = next) }
+    }
+
+    fun cycleLyricFontScale() {
+        val options = listOf("紧凑", "标准", "较大")
+        val next = options[(options.indexOf(_state.value.lyricFontScale).coerceAtLeast(0) + 1) % options.size]
+        repository.saveLyricFontScale(next)
+        _state.update { it.copy(lyricFontScale = next) }
+    }
+
+    fun refreshLocalMetadata() {
+        val refreshed = _state.value.tracks.map { track ->
+            val matched = track.releaseId ?: CatalogData.matchReleaseId(track.title)
+            if (matched != track.releaseId) {
+                val updated = track.copy(releaseId = matched)
+                repository.upsertTrack(updated)
+                updated
+            } else {
+                track
+            }
+        }
+        _state.update {
+            it.copy(
+                tracks = refreshed,
+                statusMessage = "已刷新 ${refreshed.size} 首本地曲目标签与封面关联",
+            )
+        }
     }
 
     fun createPlaylist(name: String, description: String = "") {

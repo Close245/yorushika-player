@@ -24,6 +24,12 @@ interface PlayerRepository {
     fun saveThemePreset(preset: ThemePreset)
     fun loadPlaybackMode(): PlaybackMode
     fun savePlaybackMode(mode: PlaybackMode)
+    fun loadRememberProgress(): Boolean
+    fun saveRememberProgress(enabled: Boolean)
+    fun loadPortraitDefaultPage(): String
+    fun savePortraitDefaultPage(value: String)
+    fun loadLyricFontScale(): String
+    fun saveLyricFontScale(value: String)
 }
 
 class InMemoryPlayerRepository(
@@ -34,8 +40,11 @@ class InMemoryPlayerRepository(
     private val tracks = initialTracks.associateBy { it.id }.toMutableMap()
     private val playlists = initialPlaylists.associateBy { it.id }.toMutableMap()
     private val lyrics = initialLyrics.toMutableMap()
-    private var theme = ThemePreset.PAPER_LIGHT
+    private var theme = ThemePreset.RAIN_CAPPUCCINO
     private var mode = PlaybackMode.REPEAT_ALL
+    private var rememberProgress = true
+    private var portraitDefaultPage = "自动"
+    private var lyricFontScale = "标准"
 
     override fun loadTracks(): List<MediaTrack> = tracks.values.sortedBy { it.addedAtMs }
     override fun upsertTrack(track: MediaTrack) { tracks[track.id] = track }
@@ -53,6 +62,12 @@ class InMemoryPlayerRepository(
     override fun saveThemePreset(preset: ThemePreset) { theme = preset }
     override fun loadPlaybackMode(): PlaybackMode = mode
     override fun savePlaybackMode(mode: PlaybackMode) { this.mode = mode }
+    override fun loadRememberProgress(): Boolean = rememberProgress
+    override fun saveRememberProgress(enabled: Boolean) { rememberProgress = enabled }
+    override fun loadPortraitDefaultPage(): String = portraitDefaultPage
+    override fun savePortraitDefaultPage(value: String) { portraitDefaultPage = value }
+    override fun loadLyricFontScale(): String = lyricFontScale
+    override fun saveLyricFontScale(value: String) { lyricFontScale = value }
 }
 
 class SqlitePlayerRepository(context: Context) :
@@ -216,7 +231,7 @@ class SqlitePlayerRepository(context: Context) :
     }
 
     override fun loadThemePreset(): ThemePreset =
-        getPref("theme")?.let { runCatching { ThemePreset.valueOf(it) }.getOrNull() } ?: ThemePreset.PAPER_LIGHT
+        getPref("theme")?.let { runCatching { ThemePreset.valueOf(it) }.getOrNull() } ?: ThemePreset.RAIN_CAPPUCCINO
 
     override fun saveThemePreset(preset: ThemePreset) = setPref("theme", preset.name)
 
@@ -224,4 +239,16 @@ class SqlitePlayerRepository(context: Context) :
         getPref("playback_mode")?.let { runCatching { PlaybackMode.valueOf(it) }.getOrNull() } ?: PlaybackMode.REPEAT_ALL
 
     override fun savePlaybackMode(mode: PlaybackMode) = setPref("playback_mode", mode.name)
+
+    override fun loadRememberProgress(): Boolean = getPref("remember_progress")?.toBooleanStrictOrNull() ?: true
+
+    override fun saveRememberProgress(enabled: Boolean) = setPref("remember_progress", enabled.toString())
+
+    override fun loadPortraitDefaultPage(): String = getPref("portrait_default_page") ?: "自动"
+
+    override fun savePortraitDefaultPage(value: String) = setPref("portrait_default_page", value)
+
+    override fun loadLyricFontScale(): String = getPref("lyric_font_scale") ?: "标准"
+
+    override fun saveLyricFontScale(value: String) = setPref("lyric_font_scale", value)
 }

@@ -189,15 +189,17 @@ class EveryScreenComposeUiTest {
         composeRule.onNodeWithTag("nav_settings").performClick()
         composeRule.onNodeWithTag("screen_settings").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("theme_option_MOONLIGHT_DARK").performScrollTo().performClick()
-        assertEquals(ThemePreset.MOONLIGHT_DARK, controller.state.value.themePreset)
+        composeRule.onNodeWithTag("settings_remember_progress").performClick()
+        assertFalse(controller.state.value.rememberProgress)
 
-        composeRule.onNodeWithTag("theme_option_SAKURA_SPRING").performScrollTo().performClick()
-        assertEquals(ThemePreset.SAKURA_SPRING, controller.state.value.themePreset)
-
-        composeRule.onNodeWithTag("screen_settings").performScrollToNode(hasTestTag("settings_cycle_mode"))
         composeRule.onNodeWithTag("settings_cycle_mode").performClick()
         assertEquals(PlaybackMode.REPEAT_ONE, controller.state.value.playbackMode)
+
+        composeRule.onNodeWithTag("screen_settings").performScrollToNode(hasTestTag("settings_theme_entry"))
+        composeRule.onNodeWithTag("settings_theme_entry").performClick()
+        composeRule.onNodeWithTag("screen_settings").performScrollToNode(hasTestTag("theme_option_MOONLIGHT_DARK"))
+        composeRule.onNodeWithTag("theme_option_MOONLIGHT_DARK").performClick()
+        assertEquals(ThemePreset.MOONLIGHT_DARK, controller.state.value.themePreset)
     }
 
     @Test

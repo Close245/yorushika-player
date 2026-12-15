@@ -139,12 +139,20 @@ fun YorushikaApp(
                         onCreatePlaylist = controller::createPlaylist,
                         onDeletePlaylist = controller::deletePlaylist,
                         onPlayTrack = { trackId, queue -> controller.playTrack(trackId, queue) },
+                        onToggleLike = controller::toggleLike,
+                        onAddTrackToPlaylist = controller::addTrackToPlaylist,
                         onRemoveFromPlaylist = controller::removeTrackFromPlaylist,
                     )
                     AppTab.SETTINGS -> SettingsScreen(
                         state = state,
-                        onSelectTheme = controller::setThemePreset,
+                        onBack = { controller.selectTab(AppTab.HOME) },
+                        onToggleRememberProgress = controller::toggleRememberProgress,
+                        onCycleSleepTimer = controller::cycleSleepTimer,
                         onCyclePlaybackMode = controller::cyclePlaybackMode,
+                        onCyclePortraitDefaultPage = controller::cyclePortraitDefaultPage,
+                        onCycleLyricFontScale = controller::cycleLyricFontScale,
+                        onRefreshMetadata = controller::refreshLocalMetadata,
+                        onSelectTheme = controller::setThemePreset,
                     )
                 }
             }

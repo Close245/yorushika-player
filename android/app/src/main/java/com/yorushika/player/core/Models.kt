@@ -11,6 +11,7 @@ enum class PlaybackMode(val label: String) {
 }
 
 enum class ThemePreset(val label: String, val subtitle: String) {
+    RAIN_CAPPUCCINO("Rain with Cappuccino", "浅色 · 奶咖雨雾"),
     PAPER_LIGHT("稿纸晨雾", "浅色 · 温暖信纸"),
     MOONLIGHT_DARK("月光海", "深色 · 静谧夜色"),
     SAKURA_SPRING("春日樱色", "浅色 · 柔粉花瓣"),
@@ -77,7 +78,11 @@ data class PlayerUiState(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val playbackMode: PlaybackMode = PlaybackMode.REPEAT_ALL,
-    val themePreset: ThemePreset = ThemePreset.PAPER_LIGHT,
+    val themePreset: ThemePreset = ThemePreset.RAIN_CAPPUCCINO,
+    val rememberProgress: Boolean = true,
+    val sleepTimerMinutes: Int = 0,
+    val portraitDefaultPage: String = "自动",
+    val lyricFontScale: String = "标准",
     val nowPlayingOpen: Boolean = false,
     val selectedReleaseId: String? = null,
     val selectedPlaylistId: String? = null,
