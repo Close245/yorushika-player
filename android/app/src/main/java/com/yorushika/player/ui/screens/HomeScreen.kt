@@ -42,7 +42,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yorushika.player.R
 import com.yorushika.player.core.CatalogData
+import com.yorushika.player.core.LyricBookmark
 import com.yorushika.player.core.PlayerUiState
+import com.yorushika.player.core.SecondaryDestination
 import com.yorushika.player.core.YorushikaRelease
 import com.yorushika.player.ui.theme.coverDrawableForKey
 
@@ -53,6 +55,8 @@ fun HomeScreen(
     onOpenCatalogRelease: (YorushikaRelease) -> Unit,
     onPlayTrack: (String) -> Unit,
     onOpenFavorites: () -> Unit,
+    onOpenSecondary: (SecondaryDestination) -> Unit = {},
+    onPlayBookmark: (LyricBookmark) -> Unit = {},
 ) {
     LazyColumn(
         modifier = Modifier
@@ -138,7 +142,101 @@ fun HomeScreen(
             ) {
                 StatChip(label = "本地曲目", value = "${state.tracks.size}", modifier = Modifier.weight(1f))
                 StatChip(label = "个人歌单", value = "${state.playlists.size}", modifier = Modifier.weight(1f))
-                StatChip(label = "收录专辑", value = "${CatalogData.releases.size}", modifier = Modifier.weight(1f))
+                StatChip(label = "收录作品", value = "${CatalogData.releases.size}", modifier = Modifier.weight(1f))
+            }
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onOpenSecondary(SecondaryDestination.STORY) }
+                        .testTag("home_open_story"),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text("故事时间线", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "已解锁 ${state.unlockedChapterIds.size} 篇",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onOpenSecondary(SecondaryDestination.GALLERY) }
+                        .testTag("home_open_gallery"),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text("夜鹿画廊", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "${state.galleryItems.size} 张图集",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            val latestBookmark = state.bookmarks.firstOrNull()
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable {
+                        if (latestBookmark != null) onPlayBookmark(latestBookmark)
+                        else onOpenSecondary(SecondaryDestination.BOOKMARKS)
+                    }
+                    .testTag("home_bookmark_card"),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "留住的一句",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = latestBookmark?.let { "「${it.lineText}」" } ?: "在播放页收藏你喜欢的歌词句子",
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (latestBookmark != null) {
+                            Text(
+                                text = "${latestBookmark.trackTitle} · 点击跳回此句",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = { onOpenSecondary(SecondaryDestination.BOOKMARKS) },
+                        modifier = Modifier.testTag("home_open_bookmarks"),
+                    ) {
+                        Text("全部 (${state.bookmarks.size})")
+                    }
+                }
             }
         }
 

@@ -14,8 +14,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.FilterChip
+import com.yorushika.player.core.ReleaseCategory
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -46,6 +49,7 @@ import com.yorushika.player.ui.theme.coverDrawableForKey
 @Composable
 fun CatalogScreen(
     state: PlayerUiState,
+    onSelectCategory: (ReleaseCategory) -> Unit,
     onSelectRelease: (String?) -> Unit,
     onPlayTrack: (String) -> Unit,
 ) {
@@ -75,9 +79,20 @@ fun CatalogScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(Modifier.height(10.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(ReleaseCategory.entries) { category ->
+                    FilterChip(
+                        selected = state.catalogCategory == category,
+                        onClick = { onSelectCategory(category) },
+                        label = { Text(category.label) },
+                        modifier = Modifier.testTag("catalog_cat_${category.name}"),
+                    )
+                }
+            }
         }
 
-        items(CatalogData.releases, key = { it.id }) { release ->
+        items(CatalogData.releasesByCategory(state.catalogCategory), key = { it.id }) { release ->
             val matchedCount = state.tracks.count { it.releaseId == release.id }
             Card(
                 modifier = Modifier

@@ -15,7 +15,14 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import com.yorushika.player.core.CatalogData
+import com.yorushika.player.core.LyricCardRenderer
 import com.yorushika.player.core.MediaTrack
+import com.yorushika.player.ui.theme.coverDrawableForKey
+import java.io.File
+import java.io.FileOutputStream
 import com.yorushika.player.data.SqlitePlayerRepository
 import com.yorushika.player.playback.PlaybackEngine
 import com.yorushika.player.playback.PlayerController
@@ -50,6 +57,14 @@ class MainActivity : ComponentActivity() {
             contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
         }.getOrNull() ?: return@registerForActivityResult
         playerController.importLyricsForCurrent(text)
+    }
+
+    private val galleryPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        runCatching {
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        playerController.importGalleryImage(resolveDisplayName(uri), uri.toString())
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -127,6 +142,25 @@ class MainActivity : ComponentActivity() {
                 controller = playerController,
                 onRequestImportAudio = { audioPicker.launch(arrayOf("audio/*")) },
                 onRequestImportLyrics = { lyricsPicker.launch(arrayOf("text/*", "application/octet-stream")) },
+                onRequestImportGalleryImage = { galleryPicker.launch(arrayOf("image/*")) },
+                onExportLyricCard = { lines ->
+                    val current = playerController.state.value.currentTrack ?: return@YorushikaApp
+                    val release = current.releaseId?.let { id -> CatalogData.releases.firstOrNull { it.id == id } }
+                    val cover = BitmapFactory.decodeResource(resources, coverDrawableForKey(release?.coverKey))
+                    val card = LyricCardRenderer.renderCard(
+                        trackTitle = current.title,
+                        artist = current.artist,
+                        lines = lines,
+                        preset = playerController.state.value.themePreset,
+                        coverBitmap = cover,
+                    )
+                    val outDir = File(getExternalFilesDir(null) ?: filesDir, "lyric-cards").apply { mkdirs() }
+                    val outFile = File(outDir, "yorushika-card-${System.currentTimeMillis()}.png")
+                    runCatching {
+                        FileOutputStream(outFile).use { card.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    }
+                    card.recycle()
+                },
             )
         }
     }

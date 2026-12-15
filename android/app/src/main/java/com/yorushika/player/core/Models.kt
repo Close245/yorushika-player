@@ -25,6 +25,26 @@ enum class AppTab(val label: String) {
     SETTINGS("设置"),
 }
 
+enum class ReleaseCategory(val label: String) {
+    ALL("全部"),
+    BAND("ヨルシカ"),
+    NBUNA("n-buna"),
+    SUIS("suis"),
+    COLLAB("合作"),
+}
+
+enum class LyricTrackType(val label: String) {
+    ORIGINAL("原文"),
+    TRANSLATION("翻译"),
+    ROMAJI("罗马音"),
+}
+
+enum class SecondaryDestination {
+    STORY,
+    GALLERY,
+    BOOKMARKS,
+}
+
 data class MediaTrack(
     val id: String,
     val title: String,
@@ -55,6 +75,52 @@ data class LyricsData(
     val offsetMs: Long = 0L,
     val rawLrc: String = "",
     val lines: List<LyricLine> = emptyList(),
+    val rawTranslation: String = "",
+    val translationLines: List<LyricLine> = emptyList(),
+    val rawRomaji: String = "",
+    val romajiLines: List<LyricLine> = emptyList(),
+)
+
+data class LyricBookmark(
+    val id: String,
+    val trackId: String,
+    val trackTitle: String,
+    val artist: String,
+    val lineText: String,
+    val timeMs: Long,
+    val createdAtMs: Long = System.currentTimeMillis(),
+)
+
+data class StoryChapter(
+    val id: String,
+    val era: String,
+    val title: String,
+    val subtitle: String,
+    val summary: String,
+    val letterExcerpt: String,
+    val releaseId: String,
+    val keyTracks: List<String>,
+)
+
+data class GalleryItem(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val category: String,
+    val coverKey: String? = null,
+    val imageUri: String? = null,
+    val releaseId: String? = null,
+    val favorite: Boolean = false,
+)
+
+data class OnlineLyricCandidate(
+    val id: Long,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val durationSeconds: Int,
+    val syncedLrc: String,
+    val plainLyrics: String,
 )
 
 data class YorushikaRelease(
@@ -63,6 +129,7 @@ data class YorushikaRelease(
     val romaji: String,
     val year: String,
     val kind: String,
+    val category: ReleaseCategory = ReleaseCategory.BAND,
     val description: String,
     val coverKey: String,
     val tracks: List<String>,
@@ -70,8 +137,13 @@ data class YorushikaRelease(
 
 data class PlayerUiState(
     val activeTab: AppTab = AppTab.HOME,
+    val secondaryDestination: SecondaryDestination? = null,
     val tracks: List<MediaTrack> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
+    val bookmarks: List<LyricBookmark> = emptyList(),
+    val unlockedChapterIds: Set<String> = emptySet(),
+    val skipStoryLock: Boolean = false,
+    val galleryItems: List<GalleryItem> = emptyList(),
     val currentTrackId: String? = null,
     val queueIds: List<String> = emptyList(),
     val isPlaying: Boolean = false,
@@ -83,12 +155,17 @@ data class PlayerUiState(
     val sleepTimerMinutes: Int = 0,
     val portraitDefaultPage: String = "自动",
     val lyricFontScale: String = "标准",
+    val showTranslation: Boolean = true,
+    val showRomaji: Boolean = true,
     val nowPlayingOpen: Boolean = false,
     val selectedReleaseId: String? = null,
+    val catalogCategory: ReleaseCategory = ReleaseCategory.ALL,
     val selectedPlaylistId: String? = null,
     val libraryQuery: String = "",
     val libraryFavoritesOnly: Boolean = false,
     val currentLyrics: LyricsData? = null,
+    val onlineLyricResults: List<OnlineLyricCandidate> = emptyList(),
+    val onlineLyricLoading: Boolean = false,
     val statusMessage: String? = null,
 ) {
     val currentTrack: MediaTrack?

@@ -21,7 +21,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.Share
+import com.yorushika.player.core.OnlineLyricCandidate
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Pause
@@ -74,6 +78,10 @@ fun NowPlayingScreen(
     onToggleLike: (String) -> Unit,
     onImportLyrics: () -> Unit,
     onAdjustLyricsOffset: (Long) -> Unit,
+    onBookmarkActiveLine: (String, Long) -> Unit = { _, _ -> },
+    onSearchOnlineLyrics: () -> Unit = {},
+    onApplyOnlineLyric: (OnlineLyricCandidate) -> Unit = {},
+    onExportLyricCard: (List<String>) -> Unit = {},
 ) {
     val track = state.currentTrack
     val release = track?.releaseId?.let { id -> CatalogData.releases.firstOrNull { it.id == id } }
@@ -153,11 +161,55 @@ fun NowPlayingScreen(
                         )
                     }
                     IconButton(
+                        onClick = onSearchOnlineLyrics,
+                        enabled = track != null && !state.onlineLyricLoading,
+                        modifier = Modifier.testTag("now_playing_search_online_lyrics"),
+                    ) {
+                        Icon(Icons.Rounded.CloudDownload, contentDescription = "搜索在线歌词")
+                    }
+                    IconButton(
                         onClick = onImportLyrics,
                         enabled = track != null,
                         modifier = Modifier.testTag("now_playing_import_lyrics"),
                     ) {
                         Icon(Icons.Rounded.FileOpen, contentDescription = "导入 LRC 歌词")
+                    }
+                }
+            }
+
+            if (state.onlineLyricResults.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("在线歌词候选（点击应用）", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        state.onlineLyricResults.take(3).forEach { candidate ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onApplyOnlineLyric(candidate) }
+                                    .padding(vertical = 6.dp)
+                                    .testTag("online_lyric_candidate_${candidate.id}"),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "${candidate.title} · ${candidate.artist}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = if (candidate.syncedLrc.isNotBlank()) "同步" else "纯文本",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -199,6 +251,25 @@ fun NowPlayingScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Row {
+                                val currentLine = lyrics.lines.getOrNull(activeLineIndex.coerceAtLeast(0))
+                                if (currentLine != null) {
+                                    IconButton(
+                                        onClick = { onBookmarkActiveLine(currentLine.text, currentLine.timeMs ?: state.positionMs) },
+                                        modifier = Modifier.testTag("now_playing_bookmark_line"),
+                                    ) {
+                                        Icon(Icons.Rounded.BookmarkAdd, contentDescription = "留住这句")
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            val start = activeLineIndex.coerceAtLeast(0)
+                                            val snippet = lyrics.lines.drop(start).take(3).map { it.text }
+                                            onExportLyricCard(snippet)
+                                        },
+                                        modifier = Modifier.testTag("now_playing_share_card"),
+                                    ) {
+                                        Icon(Icons.Rounded.Share, contentDescription = "生成歌词分享卡片")
+                                    }
+                                }
                                 TextButton(
                                     onClick = { onAdjustLyricsOffset(-500L) },
                                     modifier = Modifier.testTag("lyrics_offset_minus"),
@@ -218,23 +289,42 @@ fun NowPlayingScreen(
                         ) {
                             itemsIndexed(lyrics.lines) { index, line ->
                                 val active = index == activeLineIndex
-                                Text(
-                                    text = line.text,
-                                    style = MaterialTheme.typography.titleLarge.copy(
-                                        fontFamily = FontFamily.Serif,
-                                        fontSize = if (active) fullActiveLyricSize else fullIdleLyricSize,
-                                        lineHeight = if (active) (fullActiveLyricSize.value + 11f).sp else (fullIdleLyricSize.value + 10f).sp,
-                                    ),
-                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                                    textAlign = TextAlign.Start,
+                                val translation = if (state.showTranslation) lyrics.translationLines.getOrNull(index)?.text else null
+                                val romaji = if (state.showRomaji) lyrics.romajiLines.getOrNull(index)?.text else null
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable(enabled = line.timeMs != null) {
                                             line.timeMs?.let(onSeek)
                                         }
                                         .padding(vertical = 4.dp),
-                                )
+                                ) {
+                                    Text(
+                                        text = line.text,
+                                        style = MaterialTheme.typography.titleLarge.copy(
+                                            fontFamily = FontFamily.Serif,
+                                            fontSize = if (active) fullActiveLyricSize else fullIdleLyricSize,
+                                            lineHeight = if (active) (fullActiveLyricSize.value + 11f).sp else (fullIdleLyricSize.value + 10f).sp,
+                                        ),
+                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                        textAlign = TextAlign.Start,
+                                    )
+                                    if (!translation.isNullOrBlank()) {
+                                        Text(
+                                            text = translation,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    if (!romaji.isNullOrBlank()) {
+                                        Text(
+                                            text = romaji,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

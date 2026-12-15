@@ -25,14 +25,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import com.yorushika.player.core.AppTab
+import com.yorushika.player.core.SecondaryDestination
 import com.yorushika.player.playback.PlayerController
 import com.yorushika.player.ui.components.MiniPlayerBar
+import com.yorushika.player.ui.screens.BookmarksScreen
 import com.yorushika.player.ui.screens.CatalogScreen
+import com.yorushika.player.ui.screens.GalleryScreen
 import com.yorushika.player.ui.screens.HomeScreen
 import com.yorushika.player.ui.screens.LibraryScreen
 import com.yorushika.player.ui.screens.NowPlayingScreen
 import com.yorushika.player.ui.screens.PlaylistsScreen
 import com.yorushika.player.ui.screens.SettingsScreen
+import com.yorushika.player.ui.screens.StoryScreen
 import com.yorushika.player.ui.theme.YorushikaTheme
 
 @Composable
@@ -40,6 +44,8 @@ fun YorushikaApp(
     controller: PlayerController,
     onRequestImportAudio: () -> Unit,
     onRequestImportLyrics: () -> Unit,
+    onRequestImportGalleryImage: () -> Unit = {},
+    onExportLyricCard: (List<String>) -> Unit = {},
 ) {
     val state by controller.state.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -64,6 +70,10 @@ fun YorushikaApp(
                 onToggleLike = controller::toggleLike,
                 onImportLyrics = onRequestImportLyrics,
                 onAdjustLyricsOffset = controller::adjustLyricsOffset,
+                onBookmarkActiveLine = controller::addLyricBookmark,
+                onSearchOnlineLyrics = controller::searchOnlineLyricsForCurrent,
+                onApplyOnlineLyric = controller::applyOnlineLyricCandidate,
+                onExportLyricCard = onExportLyricCard,
             )
             return@YorushikaTheme
         }
@@ -104,56 +114,88 @@ fun YorushikaApp(
                     .fillMaxSize()
                     .padding(innerPadding),
             ) {
-                when (state.activeTab) {
-                    AppTab.HOME -> HomeScreen(
+                when (state.secondaryDestination) {
+                    SecondaryDestination.STORY -> StoryScreen(
                         state = state,
-                        onImportAudio = onRequestImportAudio,
-                        onOpenCatalogRelease = { release ->
+                        onBack = { controller.openSecondary(null) },
+                        onToggleSkipLock = controller::toggleSkipStoryLock,
+                        onOpenRelease = { releaseId ->
+                            controller.openSecondary(null)
                             controller.selectTab(AppTab.CATALOG)
-                            controller.selectRelease(release.id)
-                        },
-                        onPlayTrack = { controller.playTrack(it) },
-                        onOpenFavorites = {
-                            controller.selectTab(AppTab.LIBRARY)
-                            if (!state.libraryFavoritesOnly) controller.toggleLibraryFavoritesOnly()
+                            controller.selectRelease(releaseId)
                         },
                     )
-                    AppTab.LIBRARY -> LibraryScreen(
+                    SecondaryDestination.GALLERY -> GalleryScreen(
                         state = state,
-                        onQueryChange = controller::updateLibraryQuery,
-                        onToggleFavoritesOnly = controller::toggleLibraryFavoritesOnly,
-                        onImportAudio = onRequestImportAudio,
-                        onPlayTrack = { controller.playTrack(it) },
-                        onToggleLike = controller::toggleLike,
-                        onDeleteTrack = controller::deleteTrack,
-                        onAddTrackToPlaylist = controller::addTrackToPlaylist,
+                        onBack = { controller.openSecondary(null) },
+                        onImportImage = onRequestImportGalleryImage,
+                        onToggleFavorite = controller::toggleGalleryFavorite,
+                        onOpenRelease = { releaseId ->
+                            controller.openSecondary(null)
+                            controller.selectTab(AppTab.CATALOG)
+                            controller.selectRelease(releaseId)
+                        },
                     )
-                    AppTab.CATALOG -> CatalogScreen(
+                    SecondaryDestination.BOOKMARKS -> BookmarksScreen(
                         state = state,
-                        onSelectRelease = controller::selectRelease,
-                        onPlayTrack = { controller.playTrack(it) },
+                        onBack = { controller.openSecondary(null) },
+                        onPlayBookmark = controller::playFromBookmark,
+                        onDeleteBookmark = controller::deleteBookmark,
                     )
-                    AppTab.PLAYLISTS -> PlaylistsScreen(
-                        state = state,
-                        onSelectPlaylist = controller::selectPlaylist,
-                        onCreatePlaylist = controller::createPlaylist,
-                        onDeletePlaylist = controller::deletePlaylist,
-                        onPlayTrack = { trackId, queue -> controller.playTrack(trackId, queue) },
-                        onToggleLike = controller::toggleLike,
-                        onAddTrackToPlaylist = controller::addTrackToPlaylist,
-                        onRemoveFromPlaylist = controller::removeTrackFromPlaylist,
-                    )
-                    AppTab.SETTINGS -> SettingsScreen(
-                        state = state,
-                        onBack = { controller.selectTab(AppTab.HOME) },
-                        onToggleRememberProgress = controller::toggleRememberProgress,
-                        onCycleSleepTimer = controller::cycleSleepTimer,
-                        onCyclePlaybackMode = controller::cyclePlaybackMode,
-                        onCyclePortraitDefaultPage = controller::cyclePortraitDefaultPage,
-                        onCycleLyricFontScale = controller::cycleLyricFontScale,
-                        onRefreshMetadata = controller::refreshLocalMetadata,
-                        onSelectTheme = controller::setThemePreset,
-                    )
+                    null -> when (state.activeTab) {
+                        AppTab.HOME -> HomeScreen(
+                            state = state,
+                            onImportAudio = onRequestImportAudio,
+                            onOpenCatalogRelease = { release ->
+                                controller.selectTab(AppTab.CATALOG)
+                                controller.selectRelease(release.id)
+                            },
+                            onPlayTrack = { controller.playTrack(it) },
+                            onOpenFavorites = {
+                                controller.selectTab(AppTab.LIBRARY)
+                                if (!state.libraryFavoritesOnly) controller.toggleLibraryFavoritesOnly()
+                            },
+                            onOpenSecondary = controller::openSecondary,
+                            onPlayBookmark = controller::playFromBookmark,
+                        )
+                        AppTab.LIBRARY -> LibraryScreen(
+                            state = state,
+                            onQueryChange = controller::updateLibraryQuery,
+                            onToggleFavoritesOnly = controller::toggleLibraryFavoritesOnly,
+                            onImportAudio = onRequestImportAudio,
+                            onPlayTrack = { controller.playTrack(it) },
+                            onToggleLike = controller::toggleLike,
+                            onDeleteTrack = controller::deleteTrack,
+                            onAddTrackToPlaylist = controller::addTrackToPlaylist,
+                        )
+                        AppTab.CATALOG -> CatalogScreen(
+                            state = state,
+                            onSelectCategory = controller::selectCatalogCategory,
+                            onSelectRelease = controller::selectRelease,
+                            onPlayTrack = { controller.playTrack(it) },
+                        )
+                        AppTab.PLAYLISTS -> PlaylistsScreen(
+                            state = state,
+                            onSelectPlaylist = controller::selectPlaylist,
+                            onCreatePlaylist = controller::createPlaylist,
+                            onDeletePlaylist = controller::deletePlaylist,
+                            onPlayTrack = { trackId, queue -> controller.playTrack(trackId, queue) },
+                            onToggleLike = controller::toggleLike,
+                            onAddTrackToPlaylist = controller::addTrackToPlaylist,
+                            onRemoveFromPlaylist = controller::removeTrackFromPlaylist,
+                        )
+                        AppTab.SETTINGS -> SettingsScreen(
+                            state = state,
+                            onBack = { controller.selectTab(AppTab.HOME) },
+                            onToggleRememberProgress = controller::toggleRememberProgress,
+                            onCycleSleepTimer = controller::cycleSleepTimer,
+                            onCyclePlaybackMode = controller::cyclePlaybackMode,
+                            onCyclePortraitDefaultPage = controller::cyclePortraitDefaultPage,
+                            onCycleLyricFontScale = controller::cycleLyricFontScale,
+                            onRefreshMetadata = controller::refreshLocalMetadata,
+                            onSelectTheme = controller::setThemePreset,
+                        )
+                    }
                 }
             }
         }

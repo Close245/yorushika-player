@@ -4,11 +4,14 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import com.yorushika.player.core.GalleryItem
+import com.yorushika.player.core.LyricBookmark
 import com.yorushika.player.core.LyricsData
 import com.yorushika.player.core.LyricsParser
 import com.yorushika.player.core.MediaTrack
 import com.yorushika.player.core.PlaybackMode
 import com.yorushika.player.core.Playlist
+import com.yorushika.player.core.StoryData
 import com.yorushika.player.core.ThemePreset
 
 interface PlayerRepository {
@@ -20,6 +23,14 @@ interface PlayerRepository {
     fun deletePlaylist(playlistId: String)
     fun loadLyrics(trackId: String): LyricsData?
     fun saveLyrics(lyrics: LyricsData)
+    fun loadBookmarks(): List<LyricBookmark>
+    fun upsertBookmark(bookmark: LyricBookmark)
+    fun deleteBookmark(bookmarkId: String)
+    fun loadUnlockedChapters(): Set<String>
+    fun unlockChapter(chapterId: String)
+    fun loadGalleryItems(): List<GalleryItem>
+    fun upsertGalleryItem(item: GalleryItem)
+    fun deleteGalleryItem(itemId: String)
     fun loadThemePreset(): ThemePreset
     fun saveThemePreset(preset: ThemePreset)
     fun loadPlaybackMode(): PlaybackMode
@@ -38,10 +49,15 @@ class InMemoryPlayerRepository(
     initialTracks: List<MediaTrack> = emptyList(),
     initialPlaylists: List<Playlist> = emptyList(),
     initialLyrics: Map<String, LyricsData> = emptyMap(),
+    initialBookmarks: List<LyricBookmark> = emptyList(),
+    initialGallery: List<GalleryItem> = StoryData.defaultOfficialGallery,
 ) : PlayerRepository {
     private val tracks = initialTracks.associateBy { it.id }.toMutableMap()
     private val playlists = initialPlaylists.associateBy { it.id }.toMutableMap()
     private val lyrics = initialLyrics.toMutableMap()
+    private val bookmarks = initialBookmarks.associateBy { it.id }.toMutableMap()
+    private val unlockedChapters = mutableSetOf<String>()
+    private val gallery = initialGallery.associateBy { it.id }.toMutableMap()
     private var theme = ThemePreset.RAIN_CAPPUCCINO
     private var mode = PlaybackMode.REPEAT_ALL
     private var rememberProgress = true
@@ -62,6 +78,14 @@ class InMemoryPlayerRepository(
     override fun deletePlaylist(playlistId: String) { playlists.remove(playlistId) }
     override fun loadLyrics(trackId: String): LyricsData? = lyrics[trackId]
     override fun saveLyrics(lyrics: LyricsData) { this.lyrics[lyrics.trackId] = lyrics }
+    override fun loadBookmarks(): List<LyricBookmark> = bookmarks.values.sortedByDescending { it.createdAtMs }
+    override fun upsertBookmark(bookmark: LyricBookmark) { bookmarks[bookmark.id] = bookmark }
+    override fun deleteBookmark(bookmarkId: String) { bookmarks.remove(bookmarkId) }
+    override fun loadUnlockedChapters(): Set<String> = unlockedChapters.toSet()
+    override fun unlockChapter(chapterId: String) { unlockedChapters += chapterId }
+    override fun loadGalleryItems(): List<GalleryItem> = gallery.values.toList()
+    override fun upsertGalleryItem(item: GalleryItem) { gallery[item.id] = item }
+    override fun deleteGalleryItem(itemId: String) { gallery.remove(itemId) }
     override fun loadThemePreset(): ThemePreset = theme
     override fun saveThemePreset(preset: ThemePreset) { theme = preset }
     override fun loadPlaybackMode(): PlaybackMode = mode
@@ -80,7 +104,7 @@ class InMemoryPlayerRepository(
 }
 
 class SqlitePlayerRepository(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "yorushika_android.db", null, 1),
+    SQLiteOpenHelper(context.applicationContext, "yorushika_android.db", null, 2),
     PlayerRepository {
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -115,7 +139,9 @@ class SqlitePlayerRepository(context: Context) :
             CREATE TABLE lyrics (
                 track_id TEXT PRIMARY KEY,
                 offset_ms INTEGER NOT NULL DEFAULT 0,
-                raw_lrc TEXT NOT NULL
+                raw_lrc TEXT NOT NULL,
+                raw_translation TEXT NOT NULL DEFAULT '',
+                raw_romaji TEXT NOT NULL DEFAULT ''
             )
             """.trimIndent(),
         )
@@ -127,9 +153,53 @@ class SqlitePlayerRepository(context: Context) :
             )
             """.trimIndent(),
         )
+        createV2Tables(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    private fun createV2Tables(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS bookmarks (
+                id TEXT PRIMARY KEY,
+                track_id TEXT NOT NULL,
+                track_title TEXT NOT NULL,
+                artist TEXT NOT NULL,
+                line_text TEXT NOT NULL,
+                time_ms INTEGER NOT NULL,
+                created_at_ms INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS unlocked_chapters (
+                chapter_id TEXT PRIMARY KEY
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS gallery_items (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                subtitle TEXT NOT NULL,
+                category TEXT NOT NULL,
+                cover_key TEXT,
+                image_uri TEXT,
+                release_id TEXT,
+                favorite INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent(),
+        )
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            runCatching { db.execSQL("ALTER TABLE lyrics ADD COLUMN raw_translation TEXT NOT NULL DEFAULT ''") }
+            runCatching { db.execSQL("ALTER TABLE lyrics ADD COLUMN raw_romaji TEXT NOT NULL DEFAULT ''") }
+            createV2Tables(db)
+        }
+    }
 
     override fun loadTracks(): List<MediaTrack> {
         val list = mutableListOf<MediaTrack>()
@@ -208,11 +278,25 @@ class SqlitePlayerRepository(context: Context) :
     }
 
     override fun loadLyrics(trackId: String): LyricsData? {
-        readableDatabase.rawQuery("SELECT offset_ms, raw_lrc FROM lyrics WHERE track_id = ?", arrayOf(trackId)).use { c ->
+        readableDatabase.rawQuery(
+            "SELECT offset_ms, raw_lrc, raw_translation, raw_romaji FROM lyrics WHERE track_id = ?",
+            arrayOf(trackId),
+        ).use { c ->
             if (!c.moveToFirst()) return null
             val offsetMs = c.getLong(0)
             val raw = c.getString(1)
-            return LyricsData(trackId = trackId, offsetMs = offsetMs, rawLrc = raw, lines = LyricsParser.parse(raw))
+            val rawTrans = c.getString(2)
+            val rawRomaji = c.getString(3)
+            return LyricsData(
+                trackId = trackId,
+                offsetMs = offsetMs,
+                rawLrc = raw,
+                lines = LyricsParser.parse(raw),
+                rawTranslation = rawTrans,
+                translationLines = LyricsParser.parse(rawTrans),
+                rawRomaji = rawRomaji,
+                romajiLines = LyricsParser.parse(rawRomaji),
+            )
         }
     }
 
@@ -221,8 +305,98 @@ class SqlitePlayerRepository(context: Context) :
             put("track_id", lyrics.trackId)
             put("offset_ms", lyrics.offsetMs)
             put("raw_lrc", lyrics.rawLrc)
+            put("raw_translation", lyrics.rawTranslation)
+            put("raw_romaji", lyrics.rawRomaji)
         }
         writableDatabase.insertWithOnConflict("lyrics", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    override fun loadBookmarks(): List<LyricBookmark> {
+        val list = mutableListOf<LyricBookmark>()
+        readableDatabase.rawQuery("SELECT * FROM bookmarks ORDER BY created_at_ms DESC", null).use { c ->
+            while (c.moveToNext()) {
+                list += LyricBookmark(
+                    id = c.getString(0),
+                    trackId = c.getString(1),
+                    trackTitle = c.getString(2),
+                    artist = c.getString(3),
+                    lineText = c.getString(4),
+                    timeMs = c.getLong(5),
+                    createdAtMs = c.getLong(6),
+                )
+            }
+        }
+        return list
+    }
+
+    override fun upsertBookmark(bookmark: LyricBookmark) {
+        val values = ContentValues().apply {
+            put("id", bookmark.id)
+            put("track_id", bookmark.trackId)
+            put("track_title", bookmark.trackTitle)
+            put("artist", bookmark.artist)
+            put("line_text", bookmark.lineText)
+            put("time_ms", bookmark.timeMs)
+            put("created_at_ms", bookmark.createdAtMs)
+        }
+        writableDatabase.insertWithOnConflict("bookmarks", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    override fun deleteBookmark(bookmarkId: String) {
+        writableDatabase.delete("bookmarks", "id = ?", arrayOf(bookmarkId))
+    }
+
+    override fun loadUnlockedChapters(): Set<String> {
+        val set = mutableSetOf<String>()
+        readableDatabase.rawQuery("SELECT chapter_id FROM unlocked_chapters", null).use { c ->
+            while (c.moveToNext()) set += c.getString(0)
+        }
+        return set
+    }
+
+    override fun unlockChapter(chapterId: String) {
+        val values = ContentValues().apply { put("chapter_id", chapterId) }
+        writableDatabase.insertWithOnConflict("unlocked_chapters", null, values, SQLiteDatabase.CONFLICT_IGNORE)
+    }
+
+    override fun loadGalleryItems(): List<GalleryItem> {
+        val custom = mutableListOf<GalleryItem>()
+        readableDatabase.rawQuery("SELECT * FROM gallery_items", null).use { c ->
+            while (c.moveToNext()) {
+                custom += GalleryItem(
+                    id = c.getString(0),
+                    title = c.getString(1),
+                    subtitle = c.getString(2),
+                    category = c.getString(3),
+                    coverKey = c.getString(4),
+                    imageUri = c.getString(5),
+                    releaseId = c.getString(6),
+                    favorite = c.getInt(7) != 0,
+                )
+            }
+        }
+        val customMap = custom.associateBy { it.id }
+        val mergedOfficial = StoryData.defaultOfficialGallery.map { customMap[it.id] ?: it }
+        val userAdded = custom.filter { item -> StoryData.defaultOfficialGallery.none { it.id == item.id } }
+        return mergedOfficial + userAdded
+    }
+
+    override fun upsertGalleryItem(item: GalleryItem) {
+        val values = ContentValues().apply {
+            put("id", item.id)
+            put("title", item.title)
+            put("subtitle", item.subtitle)
+            put("category", item.category)
+            put("cover_key", item.coverKey)
+            put("image_uri", item.imageUri)
+            put("release_id", item.releaseId)
+            put("favorite", if (item.favorite) 1 else 0)
+        }
+        writableDatabase.insertWithOnConflict("gallery_items", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    override fun deleteGalleryItem(itemId: String) {
+        writableDatabase.delete("gallery_items", "id = ?", arrayOf(itemId))
     }
 
     private fun getPref(key: String): String? {

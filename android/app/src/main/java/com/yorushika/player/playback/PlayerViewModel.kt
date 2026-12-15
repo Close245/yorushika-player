@@ -2,14 +2,23 @@ package com.yorushika.player.playback
 
 import com.yorushika.player.core.AppTab
 import com.yorushika.player.core.CatalogData
+import com.yorushika.player.core.GalleryItem
+import com.yorushika.player.core.LyricBookmark
+import com.yorushika.player.core.LyricTrackType
 import com.yorushika.player.core.LyricsData
 import com.yorushika.player.core.LyricsParser
 import com.yorushika.player.core.MediaTrack
+import com.yorushika.player.core.OnlineLyricCandidate
 import com.yorushika.player.core.PlaybackMode
 import com.yorushika.player.core.PlayerUiState
 import com.yorushika.player.core.Playlist
+import com.yorushika.player.core.ReleaseCategory
+import com.yorushika.player.core.SecondaryDestination
+import com.yorushika.player.core.StoryData
 import com.yorushika.player.core.ThemePreset
 import com.yorushika.player.data.PlayerRepository
+import com.yorushika.player.online.LrclibOnlineLyricsService
+import com.yorushika.player.online.OnlineLyricsService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,6 +40,7 @@ object NoOpPlaybackEngine : PlaybackEngine {
 class PlayerController(
     private val repository: PlayerRepository,
     private val engine: PlaybackEngine = NoOpPlaybackEngine,
+    private val onlineLyricsService: OnlineLyricsService = LrclibOnlineLyricsService(),
 ) {
     private val _state = MutableStateFlow(buildInitialState())
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
@@ -43,6 +53,9 @@ class PlayerController(
         return PlayerUiState(
             tracks = tracks,
             playlists = repository.loadPlaylists(),
+            bookmarks = repository.loadBookmarks(),
+            unlockedChapterIds = repository.loadUnlockedChapters(),
+            galleryItems = repository.loadGalleryItems(),
             currentTrackId = restoredTrack?.id,
             queueIds = if (restoredTrack != null) tracks.map { it.id } else emptyList(),
             isPlaying = false,
@@ -61,10 +74,31 @@ class PlayerController(
         _state.update {
             it.copy(
                 activeTab = tab,
+                secondaryDestination = null,
                 selectedReleaseId = if (tab != AppTab.CATALOG) null else it.selectedReleaseId,
                 selectedPlaylistId = if (tab != AppTab.PLAYLISTS) null else it.selectedPlaylistId,
             )
         }
+    }
+
+    fun openSecondary(destination: SecondaryDestination?) {
+        _state.update { it.copy(secondaryDestination = destination) }
+    }
+
+    fun selectCatalogCategory(category: ReleaseCategory) {
+        _state.update { it.copy(catalogCategory = category) }
+    }
+
+    fun toggleSkipStoryLock() {
+        _state.update { it.copy(skipStoryLock = !it.skipStoryLock) }
+    }
+
+    fun toggleShowTranslation() {
+        _state.update { it.copy(showTranslation = !it.showTranslation) }
+    }
+
+    fun toggleShowRomaji() {
+        _state.update { it.copy(showRomaji = !it.showRomaji) }
     }
 
     fun openNowPlaying(open: Boolean) {
@@ -147,6 +181,12 @@ class PlayerController(
         if (_state.value.rememberProgress) {
             repository.saveLastPlayback(track.id, 0L)
         }
+        // Playing a track belonging to a story chapter unlocks that chapter automatically.
+        val matchingChapters = StoryData.chapters.filter { ch ->
+            ch.releaseId == track.releaseId || ch.keyTracks.any { track.title.lowercase().contains(it.lowercase()) }
+        }
+        matchingChapters.forEach { repository.unlockChapter(it.id) }
+        val updatedUnlocked = if (matchingChapters.isNotEmpty()) repository.loadUnlockedChapters() else _state.value.unlockedChapterIds
         _state.update {
             it.copy(
                 currentTrackId = track.id,
@@ -155,6 +195,8 @@ class PlayerController(
                 positionMs = 0L,
                 durationMs = if (track.durationMs > 0L) track.durationMs else 240_000L,
                 currentLyrics = lyrics,
+                unlockedChapterIds = updatedUnlocked,
+                onlineLyricResults = emptyList(),
             )
         }
     }
@@ -337,16 +379,92 @@ class PlayerController(
         _state.update { it.copy(playlists = repository.loadPlaylists()) }
     }
 
-    fun importLyricsForCurrent(rawLrc: String) {
+    fun importLyricsForCurrent(rawLrc: String, trackType: LyricTrackType = LyricTrackType.ORIGINAL) {
         val trackId = _state.value.currentTrackId ?: return
-        val data = LyricsData(
-            trackId = trackId,
-            offsetMs = 0L,
-            rawLrc = rawLrc,
-            lines = LyricsParser.parse(rawLrc),
+        val existing = repository.loadLyrics(trackId) ?: LyricsData(trackId = trackId)
+        val parsed = LyricsParser.parse(rawLrc)
+        val updated = when (trackType) {
+            LyricTrackType.ORIGINAL -> existing.copy(rawLrc = rawLrc, lines = parsed)
+            LyricTrackType.TRANSLATION -> existing.copy(rawTranslation = rawLrc, translationLines = parsed)
+            LyricTrackType.ROMAJI -> existing.copy(rawRomaji = rawLrc, romajiLines = parsed)
+        }
+        repository.saveLyrics(updated)
+        _state.update { it.copy(currentLyrics = updated, statusMessage = "已导入${trackType.label}歌词（${parsed.size} 行）") }
+    }
+
+    fun addLyricBookmark(lineText: String, timeMs: Long) {
+        val track = _state.value.currentTrack ?: return
+        val clean = lineText.trim()
+        if (clean.isEmpty()) return
+        val bookmark = LyricBookmark(
+            id = UUID.randomUUID().toString(),
+            trackId = track.id,
+            trackTitle = track.title,
+            artist = track.artist,
+            lineText = clean,
+            timeMs = timeMs.coerceAtLeast(0L),
         )
-        repository.saveLyrics(data)
-        _state.update { it.copy(currentLyrics = data, statusMessage = "已导入歌词（${data.lines.size} 行）") }
+        repository.upsertBookmark(bookmark)
+        _state.update {
+            it.copy(
+                bookmarks = repository.loadBookmarks(),
+                statusMessage = "已留住这句歌词",
+            )
+        }
+    }
+
+    fun deleteBookmark(bookmarkId: String) {
+        repository.deleteBookmark(bookmarkId)
+        _state.update { it.copy(bookmarks = repository.loadBookmarks(), statusMessage = "已移除歌词书签") }
+    }
+
+    fun playFromBookmark(bookmark: LyricBookmark) {
+        if (_state.value.tracks.none { it.id == bookmark.trackId }) {
+            _state.update { it.copy(statusMessage = "未在本地曲库中找到该书签对应的歌曲") }
+            return
+        }
+        playTrack(bookmark.trackId)
+        seekTo(bookmark.timeMs)
+        openNowPlaying(true)
+    }
+
+    fun toggleGalleryFavorite(itemId: String) {
+        val item = _state.value.galleryItems.firstOrNull { it.id == itemId } ?: return
+        repository.upsertGalleryItem(item.copy(favorite = !item.favorite))
+        _state.update { it.copy(galleryItems = repository.loadGalleryItems()) }
+    }
+
+    fun importGalleryImage(title: String, uri: String) {
+        val item = GalleryItem(
+            id = "user-${UUID.randomUUID()}",
+            title = title.substringBeforeLast('.').ifBlank { "我的收藏" },
+            subtitle = "本地收藏图片",
+            category = "我的收藏",
+            imageUri = uri,
+            favorite = true,
+        )
+        repository.upsertGalleryItem(item)
+        _state.update { it.copy(galleryItems = repository.loadGalleryItems(), statusMessage = "已添加到画廊收藏") }
+    }
+
+    fun searchOnlineLyricsForCurrent() {
+        val track = _state.value.currentTrack ?: return
+        _state.update { it.copy(onlineLyricLoading = true, onlineLyricResults = emptyList()) }
+        val results = runCatching { onlineLyricsService.search(track.title, track.artist) }.getOrDefault(emptyList())
+        _state.update {
+            it.copy(
+                onlineLyricLoading = false,
+                onlineLyricResults = results,
+                statusMessage = if (results.isEmpty()) "未找到在线歌词候选" else "找到 ${results.size} 条在线歌词",
+            )
+        }
+    }
+
+    fun applyOnlineLyricCandidate(candidate: OnlineLyricCandidate) {
+        val raw = candidate.syncedLrc.ifBlank { candidate.plainLyrics }
+        if (raw.isBlank()) return
+        importLyricsForCurrent(raw, LyricTrackType.ORIGINAL)
+        _state.update { it.copy(onlineLyricResults = emptyList()) }
     }
 
     fun adjustLyricsOffset(deltaMs: Long) {

@@ -85,9 +85,10 @@ class EveryScreenComposeUiTest {
         assertEquals(1, importCalls)
 
         // Clicking an album card on Home navigates directly to Catalog Detail.
-        composeRule.onNodeWithTag("home_release_elma").performScrollTo().performClick()
+        composeRule.onNodeWithTag("screen_home").performScrollToNode(hasTestTag("home_release_second-person"))
+        composeRule.onNodeWithTag("home_release_second-person").performClick()
         composeRule.onNodeWithTag("screen_catalog_detail").assertIsDisplayed()
-        composeRule.onNodeWithText("エルマ").assertIsDisplayed()
+        composeRule.onNodeWithText("二人称").assertIsDisplayed()
     }
 
     @Test
