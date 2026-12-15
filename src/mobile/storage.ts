@@ -41,7 +41,7 @@ function defaultState(): MobilePersistedState {
     catalogAssignments: [],
     catalogVideos: [],
     videoLinks: {},
-    homeGallery: null,
+    homeGallery: { hidden: [], custom: [] },
     firstGuideDone: false,
   };
 }
@@ -384,7 +384,14 @@ export class MobileStateStore {
   }
 
   getHomeGallery(): unknown {
-    return this.state.homeGallery;
+    if (this.state.homeGallery && typeof this.state.homeGallery === 'object') {
+      const data = this.state.homeGallery as { hidden?: unknown; custom?: unknown };
+      return {
+        hidden: Array.isArray(data.hidden) ? data.hidden : [],
+        custom: Array.isArray(data.custom) ? data.custom : [],
+      };
+    }
+    return { hidden: [], custom: [] };
   }
 
   setHomeGallery(value: unknown): void {
