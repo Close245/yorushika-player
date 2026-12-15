@@ -1,0 +1,13 @@
+{
+  "appId": "com.yorushika.player",
+  "appName": "Yorushika Player",
+  "webDir": "dist/mobile",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": true
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}
