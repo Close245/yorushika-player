@@ -61,13 +61,13 @@ public final class YorushikaAppStore {
     private var sleepTimerTask: Task<Void, Never>?
 
     public init(
-        engine: AudioPlaybackEngine = AudioPlaybackEngine(),
+        engine: AudioPlaybackEngine? = nil,
         stateFileURL: URL? = nil,
         lyricsService: OnlineLyricsServicing = LrclibOnlineLyricsService(),
         credentialStore: SecureCredentialStoring? = nil,
         onlineMusicService: OnlineMusicServicing? = nil
     ) {
-        self.engine = engine
+        self.engine = engine ?? AudioPlaybackEngine()
         self.lyricsService = lyricsService
         #if canImport(Security)
         let store = credentialStore ?? KeychainCredentialStore()
